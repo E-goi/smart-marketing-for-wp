@@ -1716,7 +1716,13 @@ class Egoi_For_Wp_Admin {
 	 * RSS Feed - Create new feed
 	 */
 	public function createFeed( $post, $edit ) {
-		$code               = sanitize_text_field( $post['code'] );
+		$code = isset( $post['code'] ) ? sanitize_text_field( wp_unslash( $post['code'] ) ) : '';
+
+		// Must match the delete validation, otherwise the feed could never be removed.
+		if ( ! preg_match( '/^[A-Za-z0-9]+$/', $code ) ) {
+			return false;
+		}
+
 		$type               = sanitize_text_field( $post['type'] );
 		$categories         = isset($post[ substr( $type, 0, -1 ) . '_categories_include' ]) ? $post[ substr( $type, 0, -1 ) . '_categories_include' ] : array();
 		$categories_exclude = isset($post[ substr( $type, 0, -1 ) . '_categories_exclude' ]) ? $post[ substr( $type, 0, -1 ) . '_categories_exclude' ] : array();

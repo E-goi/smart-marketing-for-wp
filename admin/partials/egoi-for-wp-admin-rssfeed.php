@@ -23,6 +23,8 @@ if ( isset( $_POST['action'] ) ) {
 
 		echo get_notification( __( 'Success', 'egoi-for-wp' ), __( 'RSS Feed saved!', 'egoi-for-wp' ) );
 
+	} else {
+		echo get_notification( __( 'Error', 'egoi-for-wp' ), __( 'Invalid RSS Feed code. The RSS Feed was not saved.', 'egoi-for-wp' ), 'error' );
 	}
 }
 
