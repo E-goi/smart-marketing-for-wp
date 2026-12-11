@@ -1700,9 +1700,7 @@ class Egoi_For_Wp_Admin {
 	 */
 	public function prepareUrl( $complement = '' ) {
         $requestUri = sanitize_text_field($_SERVER['REQUEST_URI']);
-		if ( strpos( $requestUri, '&del=' ) ) {
-			$url = substr( $requestUri, 0, -34 );
-		} elseif ( strpos( $requestUri, '&add=' ) ) {
+		if ( strpos( $requestUri, '&add=' ) ) {
 			$url = substr( $requestUri, 0, -6 );
 		} elseif ( strpos( $requestUri, '&edit=' ) || strpos( $requestUri, '&view=' ) ) {
 			$url = substr( $requestUri, 0, -35 );
