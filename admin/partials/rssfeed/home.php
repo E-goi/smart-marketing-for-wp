@@ -32,11 +32,11 @@ if ( ! isset( $_GET['add'] ) && ! isset( $_GET['edit'] ) && ! isset( $_GET['view
 						<p><b><?php echo __( 'Are you sure you want to delete this RSS Feed?', 'egoi-for-wp' ); ?> </b></p>
 						<ul class="cd-buttons">
 							<li>
-								<form method="post" action="<?php echo esc_url( $this->prepareUrl() ); ?>" style="margin: 0;">
-									<input type="hidden" name="egoi_rssfeed_delete_nonce" value="<?php echo esc_attr( wp_create_nonce( 'egoi_rssfeed_delete' ) ); ?>">
-									<input type="hidden" name="egoi_rssfeed_delete" value="<?php echo esc_attr( $option->option_name ); ?>">
-									<a href="#0" onclick="this.parentNode.submit(); return false;"><?php _e( 'Confirm', 'egoi-for-wp' ); ?></a>
-								</form>
+								<a href="#0"
+									data-action="<?php echo esc_url( $this->prepareUrl() ); ?>"
+									data-feed="<?php echo esc_attr( $option->option_name ); ?>"
+									data-nonce="<?php echo esc_attr( wp_create_nonce( 'egoi_rssfeed_delete' ) ); ?>"
+									onclick="egoiDeleteRssFeed(this); return false;"><?php _e( 'Confirm', 'egoi-for-wp' ); ?></a>
 							</li>
 							<li>
 								<a class="cd-popup-close-btn" href="#0"><?php _e( 'Cancel', 'egoi-for-wp' ); ?></a>
@@ -80,5 +80,26 @@ if ( ! isset( $_GET['add'] ) && ! isset( $_GET['edit'] ) && ! isset( $_GET['view
         var copyText = document.getElementById(elementId);
         copyText.select();
         document.execCommand("copy");
+    }
+
+    // The popup markup sits inside the table, so a <form> there would be broken
+    // by the HTML parser; build the POST form on the fly instead.
+    function egoiDeleteRssFeed(link) {
+        var form = document.createElement('form');
+        form.method = 'post';
+        form.action = link.getAttribute('data-action');
+        var fields = {
+            egoi_rssfeed_delete: link.getAttribute('data-feed'),
+            egoi_rssfeed_delete_nonce: link.getAttribute('data-nonce')
+        };
+        for (var name in fields) {
+            var input = document.createElement('input');
+            input.type = 'hidden';
+            input.name = name;
+            input.value = fields[name];
+            form.appendChild(input);
+        }
+        document.body.appendChild(form);
+        form.submit();
     }
 </script>
