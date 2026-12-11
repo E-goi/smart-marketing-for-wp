@@ -3045,3 +3045,6 @@ msgstr "Automatize reposição de baixa de preço"
 
 msgid "Send automated price drop communications."
 msgstr "Envie comunicações automáticas de baixa de preço."
+
+msgid "Invalid RSS Feed code. The RSS Feed was not saved."
+msgstr "Código do RSS Feed inválido. O RSS Feed não foi gravado."
