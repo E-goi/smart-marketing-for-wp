@@ -1,3 +1,15 @@
+<?php
+// Only RSS feed options created by this plugin may be read through "edit" / "view".
+$egoi_rssfeed_from_query = function ( $key ) {
+	if ( ! isset( $_GET[ $key ] ) ) {
+		return '';
+	}
+	$name = sanitize_text_field( wp_unslash( $_GET[ $key ] ) );
+	return preg_match( '/^egoi_rssfeed_[A-Za-z0-9]+$/', $name ) ? $name : '';
+};
+$edit_feed = $egoi_rssfeed_from_query( 'edit' );
+$view_feed = $egoi_rssfeed_from_query( 'view' );
+?>
 <?php if ( isset( $_GET['add'] ) || isset( $_GET['edit'] ) ) { ?>
 	<?php
 	$args['hide_empty'] = false;
@@ -14,14 +26,14 @@
 	$args['taxonomy'] = 'product_tag';
 	$product_tags     = get_terms( $args );
 
-	if ( isset( $_GET['edit'] ) ) {
-		$feed = get_option( sanitize_text_field( $_GET['edit'] ) );
-	}
+	// An invalid "edit" value falls back to creating a new feed.
+	$is_edit = '' !== $edit_feed;
 
-	if ( ! isset( $_GET['edit'] ) ) {
-		$code = wp_generate_password( 16, false );
+	if ( $is_edit ) {
+		$feed = get_option( $edit_feed );
+		$code = substr( $edit_feed, strlen( 'egoi_rssfeed_' ) );
 	} else {
-		$code = substr( sanitize_text_field( $_GET['edit'] ), -16 );
+		$code = wp_generate_password( 16, false );
 	}
 	?>
 
@@ -35,31 +47,31 @@
 				}
 		
 				?>
-				<input name="code" type="hidden" value="<?php echo $code; ?>">
+				<input name="code" type="hidden" value="<?php echo esc_attr( $code ); ?>">
 
-				<?php if ( isset( $_GET['edit'] ) ) { ?>
+				<?php if ( $is_edit ) { ?>
 					<div class="smsnf-input-group">
 						<label for="campaign_subject"><?php _e( 'URL', 'egoi-for-wp' ); ?></label>
 						<div class="smsnf-wrapper" style="display: flex;">
-							<input id="input_<?php echo $code; ?>" name="input_url" value="<?php echo get_home_url() . '/?feed=egoi_rssfeed_' . $code; ?>" readonly type="text" />
-							<button type="button" class="copy_url button button--custom" style="padding: 0 5px; height: 40px !important; line-height: 0 !important;margin-top: 12px;" onclick="copyToClipboard('input_<?php echo $code; ?>')" data-rss-feed="input_<?php echo $code; ?>"><i class="far fa-copy"></i></button>
+							<input id="input_<?php echo esc_attr( $code ); ?>" name="input_url" value="<?php echo esc_url( get_home_url() . '/?feed=egoi_rssfeed_' . $code ); ?>" readonly type="text" />
+							<button type="button" class="copy_url button button--custom" style="padding: 0 5px; height: 40px !important; line-height: 0 !important;margin-top: 12px;" onclick="copyToClipboard(<?php echo esc_attr( wp_json_encode( 'input_' . $code ) ); ?>)" data-rss-feed="input_<?php echo esc_attr( $code ); ?>"><i class="far fa-copy"></i></button>
 						</div>
 					</div>
 				<?php } ?>
 
 				<div class="smsnf-input-group">
 					<label for="name"><?php _e( 'Name', 'egoi-for-wp' ); ?></label>
-					<input id="name" name="name" type="text" placeholder="<?php _e( 'Choose a name for your new RSS Feed', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed ) ? $feed['name'] : null; ?>" required autocomplete="off" />
+					<input id="name" name="name" type="text" placeholder="<?php _e( 'Choose a name for your new RSS Feed', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed['name'] ) ? esc_attr( $feed['name'] ) : ''; ?>" required autocomplete="off" />
 				</div>
 
 				<div class="smsnf-input-group">
 					<label for="max_characters"><?php _e( 'Maximum of Description characters', 'egoi-for-wp' ); ?></label>
-					<input id="max_characters" name="max_characters" type="text" placeholder="<?php _e( 'Set the maximum characters for RSS Feed Description', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed['max_characters']) ? $feed['max_characters'] : null; ?>" required autocomplete="off" />
+					<input id="max_characters" name="max_characters" type="text" placeholder="<?php _e( 'Set the maximum characters for RSS Feed Description', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed['max_characters'] ) ? esc_attr( $feed['max_characters'] ) : ''; ?>" required autocomplete="off" />
 				</div>
 
 				<div class="smsnf-input-group">
 					<label for="max_characters_content"><?php _e( 'Maximum of Content characters', 'egoi-for-wp' ); ?></label>
-					<input id="max_characters_content" name="max_characters_content" type="text" placeholder="<?php _e( 'Set the maximum characters for RSS Feed Content', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed['max_characters_content'] ) ? $feed['max_characters_content'] : null; ?>" required autocomplete="off" />
+					<input id="max_characters_content" name="max_characters_content" type="text" placeholder="<?php _e( 'Set the maximum characters for RSS Feed Content', 'egoi-for-wp' ); ?>" value="<?php echo isset( $feed['max_characters_content'] ) ? esc_attr( $feed['max_characters_content'] ) : ''; ?>" required autocomplete="off" />
 				</div>
 
 				<div class="smsnf-input-group">
@@ -248,10 +260,9 @@
 		</div>
 	</div>
 
-<?php } elseif ( $_GET['view'] ) { ?>
+<?php } elseif ( '' !== $view_feed && is_array( $feed = get_option( $view_feed ) ) ) { ?>
 	<?php
 
-	$feed = get_option( sanitize_text_field( $_GET['view'] ) );
 	$args = $this->get_egoi_rss_feed_args( $feed );
 
 	$query = new WP_Query( $args );

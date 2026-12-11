@@ -13,6 +13,9 @@ $page    = array(
 	'rss-feed'     => $sub_var == 'rss-feed',
 );
 if ( isset( $_POST['action'] ) ) {
+	// Nonce is emitted by settings_fields() in rssfeed/feed-rss.php.
+	check_admin_referer( Egoi_For_Wp_Admin::OPTION_NAME . '-options' );
+
 	$edit   = isset( $_GET['edit'] ) ? true : false;
 	$result = $this->createFeed( $_POST, $edit );
 
@@ -20,11 +23,25 @@ if ( isset( $_POST['action'] ) ) {
 
 		echo get_notification( __( 'Success', 'egoi-for-wp' ), __( 'RSS Feed saved!', 'egoi-for-wp' ) );
 
+	} else {
+		echo get_notification( __( 'Error', 'egoi-for-wp' ), __( 'Invalid RSS Feed code. The RSS Feed was not saved.', 'egoi-for-wp' ), 'error' );
 	}
 }
 
-if ( isset( $_GET['del'] ) ) {
-	delete_option( $_GET['del'] );
+if ( isset( $_POST['egoi_rssfeed_delete'] ) ) {
+	check_admin_referer( 'egoi_rssfeed_delete', 'egoi_rssfeed_delete_nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'egoi-for-wp' ) );
+	}
+
+	$feed_option = sanitize_text_field( wp_unslash( $_POST['egoi_rssfeed_delete'] ) );
+
+	// Only RSS feed options created by this plugin may be deleted.
+	// Not sanitize_key(): it lowercases, and feed codes are mixed-case.
+	if ( preg_match( '/^egoi_rssfeed_[A-Za-z0-9]+$/', $feed_option ) ) {
+		delete_option( $feed_option );
+	}
 }
 
 ?>

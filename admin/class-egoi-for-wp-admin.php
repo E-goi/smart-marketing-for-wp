@@ -1700,9 +1700,7 @@ class Egoi_For_Wp_Admin {
 	 */
 	public function prepareUrl( $complement = '' ) {
         $requestUri = sanitize_text_field($_SERVER['REQUEST_URI']);
-		if ( strpos( $requestUri, '&del=' ) ) {
-			$url = substr( $requestUri, 0, -34 );
-		} elseif ( strpos( $requestUri, '&add=' ) ) {
+		if ( strpos( $requestUri, '&add=' ) ) {
 			$url = substr( $requestUri, 0, -6 );
 		} elseif ( strpos( $requestUri, '&edit=' ) || strpos( $requestUri, '&view=' ) ) {
 			$url = substr( $requestUri, 0, -35 );
@@ -1716,7 +1714,13 @@ class Egoi_For_Wp_Admin {
 	 * RSS Feed - Create new feed
 	 */
 	public function createFeed( $post, $edit ) {
-		$code               = sanitize_text_field( $post['code'] );
+		$code = isset( $post['code'] ) ? sanitize_text_field( wp_unslash( $post['code'] ) ) : '';
+
+		// Must match the delete validation, otherwise the feed could never be removed.
+		if ( ! preg_match( '/^[A-Za-z0-9]+$/', $code ) ) {
+			return false;
+		}
+
 		$type               = sanitize_text_field( $post['type'] );
 		$categories         = isset($post[ substr( $type, 0, -1 ) . '_categories_include' ]) ? $post[ substr( $type, 0, -1 ) . '_categories_include' ] : array();
 		$categories_exclude = isset($post[ substr( $type, 0, -1 ) . '_categories_exclude' ]) ? $post[ substr( $type, 0, -1 ) . '_categories_exclude' ] : array();
@@ -2401,15 +2405,15 @@ class Egoi_For_Wp_Admin {
         }
         check_ajax_referer( 'egoi_rss_manage', 'security' );
 
-		global $wpdb;
-		$rssId =  $_POST[ 'rssId' ];
+		$rssId = isset( $_POST['rssId'] ) ? sanitize_text_field( wp_unslash( $_POST['rssId'] ) ) : '';
 
-		if( isset( $rssId ) && !empty( $rssId ) ){
-			$sql = "DELETE FROM  $wpdb->options WHERE option_name = '$rssId'";
-
-			$wpdb->query( $sql );
+		// Only RSS feed options created by this plugin may be deleted.
+		if ( ! preg_match( '/^egoi_rssfeed_[A-Za-z0-9]+$/', $rssId ) ) {
+			wp_send_json_error( 'Invalid RSS feed.', 400 );
 		}
-		wp_send_json_success($rssId);
+
+		delete_option( $rssId );
+		wp_send_json_success( $rssId );
 		
 	}
 
