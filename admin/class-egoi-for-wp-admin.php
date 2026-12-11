@@ -2401,15 +2401,15 @@ class Egoi_For_Wp_Admin {
         }
         check_ajax_referer( 'egoi_rss_manage', 'security' );
 
-		global $wpdb;
-		$rssId =  $_POST[ 'rssId' ];
+		$rssId = isset( $_POST['rssId'] ) ? sanitize_text_field( wp_unslash( $_POST['rssId'] ) ) : '';
 
-		if( isset( $rssId ) && !empty( $rssId ) ){
-			$sql = "DELETE FROM  $wpdb->options WHERE option_name = '$rssId'";
-
-			$wpdb->query( $sql );
+		// Only RSS feed options created by this plugin may be deleted.
+		if ( ! preg_match( '/^egoi_rssfeed_[A-Za-z0-9]+$/', $rssId ) ) {
+			wp_send_json_error( 'Invalid RSS feed.', 400 );
 		}
-		wp_send_json_success($rssId);
+
+		delete_option( $rssId );
+		wp_send_json_success( $rssId );
 		
 	}
 

@@ -27,12 +27,16 @@ if ( ! isset( $_GET['add'] ) && ! isset( $_GET['edit'] ) && ! isset( $_GET['view
 				?>
 
 				<!-- PopUp ALERT Delete Form -->
-				<div class="cd-popup cd-popup-del-form" data-id-form="<?php echo $option->option_name; ?>" data-type-form="rss-feed" role="alert">
+				<div class="cd-popup cd-popup-del-form" data-id-form="<?php echo esc_attr( $option->option_name ); ?>" data-type-form="rss-feed" role="alert">
 					<div class="cd-popup-container">
 						<p><b><?php echo __( 'Are you sure you want to delete this RSS Feed?', 'egoi-for-wp' ); ?> </b></p>
 						<ul class="cd-buttons">
 							<li>
-								<a href="<?php echo esc_url($this->prepareUrl( '&del=' . $option->option_name )); ?>"><?php _e( 'Confirm', 'egoi-for-wp' ); ?></a>
+								<form method="post" action="<?php echo esc_url( $this->prepareUrl() ); ?>" style="margin: 0;">
+									<input type="hidden" name="egoi_rssfeed_delete_nonce" value="<?php echo esc_attr( wp_create_nonce( 'egoi_rssfeed_delete' ) ); ?>">
+									<input type="hidden" name="egoi_rssfeed_delete" value="<?php echo esc_attr( $option->option_name ); ?>">
+									<a href="#0" onclick="this.parentNode.submit(); return false;"><?php _e( 'Confirm', 'egoi-for-wp' ); ?></a>
+								</form>
 							</li>
 							<li>
 								<a class="cd-popup-close-btn" href="#0"><?php _e( 'Cancel', 'egoi-for-wp' ); ?></a>
@@ -42,12 +46,12 @@ if ( ! isset( $_GET['add'] ) && ! isset( $_GET['edit'] ) && ! isset( $_GET['view
 				</div> <!-- PopUp ALERT Delete Form -->
 
 				<tr>
-					<td style="vertical-align: middle;"><?php echo $feed['name']; ?></td>
-					<td style="vertical-align: middle;"><?php _e( ucfirst( $feed['type'] ), 'egoi-for-wp' ); ?></td>
-					<td style="vertical-align: middle;"><input type="text" id="url_<?php echo $option->option_name; ?>" class="copy-input" value="<?php echo get_home_url() . '/?feed=' . $option->option_name; ?>" readonly
+					<td style="vertical-align: middle;"><?php echo esc_html( isset( $feed['name'] ) ? $feed['name'] : '' ); ?></td>
+					<td style="vertical-align: middle;"><?php echo esc_html( __( ucfirst( isset( $feed['type'] ) ? $feed['type'] : '' ), 'egoi-for-wp' ) ); ?></td>
+					<td style="vertical-align: middle;"><input type="text" id="url_<?php echo esc_attr( $option->option_name ); ?>" class="copy-input" value="<?php echo esc_url( get_home_url() . '/?feed=' . $option->option_name ); ?>" readonly
 															   style="width: 100%;border: none;background-image:none;background-color:transparent;-webkit-box-shadow: none;-moz-box-shadow: none;box-shadow: none;"></td>
 					<td style="vertical-align: middle;" width="130">
-						<button type="button" class="copy_url smsnf-btn" data-rss-feed="url_<?php echo $option->option_name; ?>" onclick="copyToClipboard('url_<?php echo $option->option_name; ?>')"><?php _e( 'Copy URL', 'egoi-for-wp' ); ?></button>
+						<button type="button" class="copy_url smsnf-btn" data-rss-feed="url_<?php echo esc_attr( $option->option_name ); ?>" onclick="copyToClipboard(<?php echo esc_attr( wp_json_encode( 'url_' . $option->option_name ) ); ?>)"><?php _e( 'Copy URL', 'egoi-for-wp' ); ?></button>
 					</td>
 					<td style="vertical-align: middle;" align="right" width="70" nowrap>
 						<nobr>
