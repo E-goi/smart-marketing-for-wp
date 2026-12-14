@@ -5,7 +5,7 @@ Tags: Email Marketing, SMS Marketing, Newsletter, Marketing Automation, E-goi, E
 Requires at least: 4.7
 Tested up to: 6.7.1
 Requires PHP: 5.6
-Stable tag: 5.2.1
+Stable tag: 5.2.2
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,6 +209,14 @@ You can create and update your lists, see how many subscribers you have, but you
 
 
 == Changelog ==
+
+= 5.2.2 =
+- Security: fix CSRF on Capture Contacts deletions (simple forms, popups, advanced forms) that could delete arbitrary posts, pages or products (POST with nonce and capability check, simple-form-only deletion)
+- Security: simple form and Elementor form submissions now take list, tag and double opt-in from the saved form settings, require a single-use token bound to the form, are rate limited per IP and no longer overwrite or reactivate existing contacts
+- Security: reject public form submissions without a valid email or cellphone
+- Security: E-goi Campaign box in the post editor is now restricted to administrators (filter egoi_campaign_widget_capability) and protected with a nonce
+- Security: limit decimal_space and decimal_sep on the products_data REST endpoint
+- Remove hooks pointing to missing methods that caused HTTP 500 errors
 
 = 5.2.1 =
 - Security: fix CSRF on RSS Feed deletion that could remove arbitrary WordPress options (nonce, capability check and feed-only validation added)
