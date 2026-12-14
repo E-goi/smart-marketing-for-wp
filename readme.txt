@@ -218,6 +218,7 @@ You can create and update your lists, see how many subscribers you have, but you
 - Security: Smart Marketing Widget submissions now take list, tag and double opt-in from the saved widget settings, require a single-use token, are rate limited per IP and no longer overwrite or reactivate existing contacts
 - Security: the simple form shortcode only renders simple forms
 - Use a prepared query when mapping custom fields
+- Security: escape the post content, title, links and images in the E-goi Campaign email template
 
 = 5.2.2 =
 - Security: fix CSRF on Capture Contacts deletions (simple forms, popups, advanced forms) that could delete arbitrary posts, pages or products (POST with nonce and capability check, simple-form-only deletion)

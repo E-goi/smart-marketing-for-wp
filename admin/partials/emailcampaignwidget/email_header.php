@@ -91,7 +91,7 @@ $logo_title          = '
 <html>
 	<head>
 		<meta http-equiv="Content-Type" content="text/html; charset=<?php echo get_bloginfo( 'charset' ); ?>" />
-		<title><?php echo $blog_info->title; ?></title>
+		<title><?php echo esc_html( $blog_info['title'] ); ?></title>
 		<style type="text/css">
 			#template_body a{
 				color: <?php echo $settings['body_href_color']; ?>;
@@ -114,8 +114,8 @@ $logo_title          = '
 									<?php if ( ! empty( $blog_info['logo'] ) ) { ?>
 									<table border="0" cellpadding="0" cellspacing="0" width="100%" style="<?php echo $logo_container; ?>"> 
 										<div style="text-align:center;"> 
-											<image <?php echo $blog_info['logo']; ?> style="max-width:120px; padding: 0 0 0 2%;"> 
-											<h1 style="<?php echo $logo_title; ?>"><?php echo $blog_info['title']; ?></h1>
+											<img src="<?php echo esc_url( $blog_info['logo'] ); ?>" style="max-width:120px; padding: 0 0 0 2%;"> 
+											<h1 style="<?php echo $logo_title; ?>"><?php echo esc_html( $blog_info['title'] ); ?></h1>
 										<div>
 									</table>
 									<?php } ?>
@@ -125,9 +125,9 @@ $logo_title          = '
 										<tr>
 											<td>
 												<h1 style="<?php echo $header_content_h1; ?>" id="logo">
-													<a style="<?php echo $header_content_h1_a; ?>" href="<?php echo $blog_info['url']; ?>" title="<?php echo $blog_info['title']; ?>">
+													<a style="<?php echo $header_content_h1_a; ?>" href="<?php echo esc_url( $blog_info['url'] ); ?>" title="<?php echo esc_attr( $blog_info['title'] ); ?>">
 																		 <?php
-																			echo $title;
+																			echo esc_html( $title );
 																			?>
 													</a>
 												</h1>
