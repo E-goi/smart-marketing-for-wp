@@ -379,13 +379,21 @@ class EgoiElementorWidget extends Widget_Base {
 		$position_button = $settings['position_button'];
 
         $form_id = 'elementor-egoi-form-' . $widget_id;
+
+		// Persist this widget's tag and double opt-in so the public submit reads
+		// them from the server instead of trusting the posted values (BB-30278).
+		$widget_config = array(
+			'tag'          => isset( $settings['tag_name'] ) ? sanitize_key( $settings['tag_name'] ) : '',
+			'double_optin' => ( isset( $settings['double_optin'] ) && (string) $settings['double_optin'] === '1' ) ? '1' : '0',
+		);
+		$widget_option = 'egoi_elementor_form_' . sanitize_key( $widget_id );
+		if ( get_option( $widget_option ) !== $widget_config ) {
+			update_option( $widget_option, $widget_config, false );
+		}
         ?>
 		<form id="<?php echo esc_attr($form_id) ?>" method="post" action="/">
 		<div class="egoi_elementor_form_wrapper_custom <?php echo esc_attr($classes_form) ?>" >
-		<input type="hidden" id="egoi_tag" name="egoi_tag" value="<?php echo esc_attr($settings['tag_name']) ?>">
 		<input type="hidden" id="elementorEgoiForm" name="elementorEgoiForm" value="<?php echo esc_attr($widget_id) ?>">
-		<input type="hidden" id="egoi_list" name="egoi_list" value="<?php echo esc_attr($options['list']) ?>">
-		<input type="hidden" id="egoi_double_optin" name="egoi_double_optin" value="<?php echo esc_attr($settings['double_optin']) ?>">
 
             <?php
 		if ( 'yes' == $settings['redirect_option'] ) {
@@ -481,7 +489,7 @@ class EgoiElementorWidget extends Widget_Base {
                         // or expired token — see BB-26982. The "_" cache-buster keeps this
                         // request unique per call even against caches that key purely on
                         // URL/body and ignore the no-cache response headers.
-                        var tokenRequest = jQuery.post(ajaxurl, { action: "egoi_get_security_token", _: Date.now() + "_" + Math.random() });
+                        var tokenRequest = jQuery.post(ajaxurl, { action: "egoi_get_security_token", form: "elementor-<?php echo esc_js( sanitize_key( $widget_id ) ); ?>", _: Date.now() + "_" + Math.random() });
 
                         tokenRequest.done(function (token) {
                             inputData["security"] = token;

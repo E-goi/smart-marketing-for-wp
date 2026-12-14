@@ -36,15 +36,39 @@ function get_simple_forms() {
 function delete_simple_form( $id ) {
 	global $wpdb;
 
-	$table = $wpdb->prefix . 'posts';
-	$where = array( 'ID' => $id );
+	// Only ever delete simple form posts: never pages, products or attachments.
+	$id = absint( $id );
+	if ( ! $id || get_post_type( $id ) !== 'egoi-simple-form' ) {
+		return false;
+	}
 
-	// delete simple form options
-	$table2 = $wpdb->prefix . 'options';
-	$where2 = array( 'option_name' => 'egoi_simple_form_' . $id );
-	$test   = $wpdb->delete( $table2, $where2 );
+	// delete simple form options (delete_option also clears the object cache)
+	delete_option( 'egoi_simple_form_' . $id );
 
-	return $wpdb->delete( $table, $where );
+	$deleted = $wpdb->delete(
+		$wpdb->prefix . 'posts',
+		array(
+			'ID'        => $id,
+			'post_type' => 'egoi-simple-form',
+		)
+	);
+	clean_post_cache( $id );
+
+	return $deleted;
+}
+
+// Renders a "Delete" button that POSTs the deletion with a nonce. The form is
+// built on click because these buttons sit inside tables, where an inline
+// <form> would be broken apart by the HTML parser.
+function get_capture_delete_button( $type, $id ) {
+	$id = absint( $id );
+	return sprintf(
+		'<a class="smsnf-btn delete-adv-form" href="#0" data-type="%1$s" data-id="%2$d" data-nonce="%3$s" onclick="egoiCaptureDelete(this); return false;">%4$s</a>',
+		esc_attr( $type ),
+		$id,
+		esc_attr( wp_create_nonce( 'egoi_capture_delete_' . $type . '_' . $id ) ),
+		esc_html__( 'Delete', 'egoi-for-wp' )
+	);
 }
 ?>
 

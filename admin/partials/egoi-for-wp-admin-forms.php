@@ -18,26 +18,44 @@ function printHome(){
 <?php
 }
 
-// apaga formulário avançado
-if ( isset( $_GET['del_adv_form'] ) ) {
-	delete_option( 'egoi_form_sync_' . sanitize_key($_GET['del_adv_form']) );
-	echo get_notification( __( 'Advanced Form', 'egoi-for-wp' ), __( 'Form was successfully deleted!', 'egoi-for-wp' ) );
-}
+// Deletions only run on a POST carrying a valid nonce from a user that can manage
+// the plugin, so a crafted link (CSRF) can no longer delete anything.
+if ( isset( $_POST['egoi_capture_delete'] ) ) {
+	$delete_type = sanitize_key( wp_unslash( $_POST['egoi_capture_delete'] ) );
+	$delete_id   = isset( $_POST['egoi_capture_delete_id'] ) ? absint( $_POST['egoi_capture_delete_id'] ) : 0;
 
-// apaga formulário simples
-if ( isset( $_GET['del_simple_form'] ) ) {
-	if ( ! EgoiPopUp::checkFormSafeDelete( sanitize_key($_GET['del_simple_form']) ) ) {
-		echo get_notification( __( 'Error', 'egoi-for-wp' ), __( 'You have Popups using the form you are trying to delete.', 'egoi-for-wp' ) );
-	} else {
-		delete_simple_form( $_GET['del_simple_form'] );
-		echo get_notification( __( 'Simple Form', 'egoi-for-wp' ), __( 'Form was successfully deleted!', 'egoi-for-wp' ) );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		// WordPress core string (default text domain), already translated in every locale.
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.' ), '', array( 'response' => 403 ) );
 	}
-}
+	check_admin_referer( 'egoi_capture_delete_' . $delete_type . '_' . $delete_id, 'egoi_capture_delete_nonce' );
 
-// apaga popups
-if ( isset( $_GET['del_popup'] ) ) {
-	EgoiPopUp::deletePopup( sanitize_key($_GET['del_popup']) );
-	echo get_notification( __( 'Popups', 'egoi-for-wp' ), __( 'Popup was successfully deleted!', 'egoi-for-wp' ) );
+	switch ( $delete_type ) {
+		// apaga formulário avançado
+		case 'adv_form':
+			if ( $delete_id >= 1 && $delete_id <= 5 ) {
+				delete_option( 'egoi_form_sync_' . $delete_id );
+				echo get_notification( __( 'Advanced Form', 'egoi-for-wp' ), __( 'Form was successfully deleted!', 'egoi-for-wp' ) );
+			}
+			break;
+
+		// apaga formulário simples
+		case 'simple_form':
+			if ( ! EgoiPopUp::checkFormSafeDelete( $delete_id ) ) {
+				echo get_notification( __( 'Error', 'egoi-for-wp' ), __( 'You have Popups using the form you are trying to delete.', 'egoi-for-wp' ) );
+			} elseif ( delete_simple_form( $delete_id ) ) {
+				echo get_notification( __( 'Simple Form', 'egoi-for-wp' ), __( 'Form was successfully deleted!', 'egoi-for-wp' ) );
+			}
+			break;
+
+		// apaga popups
+		case 'popup':
+			if ( in_array( $delete_id, array_map( 'intval', EgoiPopUp::getSavedPopUps() ), true ) ) {
+				EgoiPopUp::deletePopup( $delete_id );
+				echo get_notification( __( 'Popups', 'egoi-for-wp' ), __( 'Popup was successfully deleted!', 'egoi-for-wp' ) );
+			}
+			break;
+	}
 }
 
 $sub_var = isset($_GET['sub'])?sanitize_key( $_GET['sub'] ):'';

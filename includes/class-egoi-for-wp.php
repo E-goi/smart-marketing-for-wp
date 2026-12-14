@@ -585,7 +585,6 @@ class Egoi_For_Wp {
 
 		// Rss
 		$this->loader->add_action( 'wp_ajax_egoi_deploy_rss', $plugin_admin, 'egoi_deploy_rss' );
-		$this->loader->add_action( 'wp_ajax_egoi_deploy_rss_webpush', $plugin_admin, 'egoi_deploy_rss_webpush' );
 		$this->loader->add_action( 'wp_ajax_egoi_rss_campaign_webpush', $plugin_admin, 'egoi_rss_campaign_webpush' );
 		$this->loader->add_action( 'wp_ajax_egoi_rss_campaign', $plugin_admin, 'egoi_rss_campaign' );
 		$this->loader->add_action( 'wp_ajax_egoi_get_email_senders', $plugin_admin, 'egoi_get_email_senders' );
@@ -678,10 +677,8 @@ class Egoi_For_Wp {
 			} else {
 				$this->loader->add_filter( 'wp_footer', $plugin_public, 'get_bar' );
 			}
-			$this->loader->add_action( 'admin_post_bar_handler', $plugin_public, 'bar_handler' );
 		}
 
-		$this->loader->add_action( 'admin_post_form_handler', $plugin_public, 'form_handler' );
 
 		$this->loader->add_action( 'wp_ajax_egoi_simple_form_submit', $plugin_public, 'efwp_process_simple_form_add' );
 		$this->loader->add_action( 'wp_ajax_nopriv_egoi_simple_form_submit', $plugin_public, 'efwp_process_simple_form_add' );

@@ -1072,8 +1072,12 @@ class EgoiApiV3 {
 		// Close the cURL session
 		curl_close($ch);
 
-		if($httpCode == 409 && $editContact == 'true'){
+		if ( $httpCode == 409 && ( $editContact === true || $editContact === 'true' ) ) {
 			return  $this->editContact( $listID, $resp['errors']['contacts'][0], $name, $lname, $extra_fields, $option, $ref_fields, $status, $tags );
+		} elseif ( $httpCode == 409 && isset( $resp['errors']['contacts'][0] ) ) {
+			// Contact already exists and the caller asked not to edit it: leave it
+			// untouched and report it as subscribed.
+			return $resp['errors']['contacts'][0];
 		} elseif ( $httpCode == 201){
             if ( ! empty( $tags ) && isset( $resp['contact_id'] ) && $tags[0] !== "0" ) {
 				$this->attachTag( $listID, $resp['contact_id'], $tags );
