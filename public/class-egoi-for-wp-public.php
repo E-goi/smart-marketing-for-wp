@@ -804,7 +804,7 @@ class Egoi_For_Wp_Public {
 			? 'elementor-' . sanitize_key( wp_unslash( $_POST['elementorEgoiForm'] ) )
 			: 'simple-' . ( isset( $_POST['egoi_simple_form'] ) ? absint( $_POST['egoi_simple_form'] ) : 0 );
 
-		if ( ! $this->efwp_consume_security_token( $form_key ) || $this->efwp_is_rate_limited() ) {
+		if ( ! $this->efwp_consume_security_token( $form_key ) || $this->efwp_is_rate_limited( 'submit', 10 ) ) {
 			_e( 'ERROR: invalid data submitted', 'egoi-for-wp' );
 			wp_die();
 		}
@@ -838,6 +838,8 @@ class Egoi_For_Wp_Public {
 				$refFields['cell'] = $form_data['cellphone'];
 			}
 
+			$this->efwp_require_contact_identifier( $_POST['egoi_email'] ?? '', $refFields['cell'] ?? '' );
+
 			// editContact=false: an anonymous submit must never overwrite (or
 			// re-activate) a contact that already exists in the list.
 			$add = $this->egoiWpApiV3->addContact(
@@ -864,6 +866,8 @@ class Egoi_For_Wp_Public {
 				'lang'		 => isset($_POST['lang']) ? sanitize_text_field( stripslashes( $_POST['lang'] ) ) : '',
 				'status'     => $status,
 			);
+
+			$this->efwp_require_contact_identifier( $_POST['email'] ?? '', $form_data['cellphone'] );
 
 			$add = $this->egoiWpApiV3->addContact(
 				$list_id,
@@ -894,6 +898,27 @@ class Egoi_For_Wp_Public {
 	}
 
 	/**
+	 * Stops the request unless it carries a valid email or a cellphone: the API
+	 * accepts contacts with an empty email, so anything else would add junk
+	 * contacts to the list.
+	 *
+	 * @param string $raw_email Email exactly as posted.
+	 * @param string $cellphone Sanitized cellphone, if the form has one.
+	 */
+	private function efwp_require_contact_identifier( $raw_email, $cellphone ) {
+		$raw_email = trim( (string) wp_unslash( $raw_email ) );
+		$cellphone = trim( (string) $cellphone, " -" );
+
+		$email_ok = $raw_email !== '' && is_email( $raw_email );
+		$bad      = ( $raw_email !== '' && ! $email_ok ) || ( ! $email_ok && $cellphone === '' );
+
+		if ( $bad ) {
+			_e( 'ERROR: invalid data submitted', 'egoi-for-wp' );
+			wp_die();
+		}
+	}
+
+	/**
 	 * Server-side configuration (list, tag, double opt-in) of a public form.
 	 *
 	 * @param string $form_key "simple-<post id>" or "elementor-<widget id>".
@@ -917,17 +942,24 @@ class Egoi_For_Wp_Public {
 		}
 
 		if ( strpos( $form_key, 'elementor-' ) === 0 ) {
+			// Only widgets that were actually rendered (they save their config on
+			// render) are accepted, and only while Elementor is active: a made-up
+			// widget id must never reach the main list.
+			if ( ! did_action( 'elementor/loaded' ) ) {
+				return null;
+			}
+			$widget = get_option( 'egoi_elementor_form_' . sanitize_key( substr( $form_key, 10 ) ) );
+			if ( ! is_array( $widget ) ) {
+				return null;
+			}
 			$options = get_option( 'egoi_sync' );
 			if ( empty( $options['list'] ) ) {
 				return null;
 			}
-			// Saved by the widget each time it renders; until then fall back to
-			// the safest settings (no tag, double opt-in).
-			$widget = get_option( 'egoi_elementor_form_' . sanitize_key( substr( $form_key, 10 ) ) );
 			return array(
 				'list'         => sanitize_key( $options['list'] ),
-				'tag'          => is_array( $widget ) && ! empty( $widget['tag'] ) ? sanitize_key( $widget['tag'] ) : '',
-				'double_optin' => is_array( $widget ) && isset( $widget['double_optin'] ) ? (string) $widget['double_optin'] : '1',
+				'tag'          => ! empty( $widget['tag'] ) ? sanitize_key( $widget['tag'] ) : '',
+				'double_optin' => isset( $widget['double_optin'] ) && (string) $widget['double_optin'] === '1' ? '1' : '0',
 			);
 		}
 
@@ -951,13 +983,16 @@ class Egoi_For_Wp_Public {
 	}
 
 	/**
-	 * Basic per-IP throttle for the anonymous form submit.
+	 * Basic per-IP throttle for the anonymous form endpoints.
+	 *
+	 * @param string $bucket  "submit" or "token"; each has its own counter.
+	 * @param int    $default Default number of requests allowed per window.
 	 */
-	private function efwp_is_rate_limited() {
-		$limit  = (int) apply_filters( 'egoi_simple_form_rate_limit', 10 );
-		$window = (int) apply_filters( 'egoi_simple_form_rate_window', 10 * MINUTE_IN_SECONDS );
+	private function efwp_is_rate_limited( $bucket, $default ) {
+		$limit  = (int) apply_filters( 'egoi_simple_form_rate_limit', $default, $bucket );
+		$window = (int) apply_filters( 'egoi_simple_form_rate_window', 10 * MINUTE_IN_SECONDS, $bucket );
 		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$key    = 'egoi_sf_rl_' . md5( $ip );
+		$key    = 'egoi_sf_rl_' . $bucket . '_' . md5( $ip );
 		$count  = (int) get_transient( $key );
 
 		if ( $count >= $limit ) {
@@ -986,6 +1021,14 @@ class Egoi_For_Wp_Public {
 		$form = isset( $_POST['form'] ) ? sanitize_text_field( wp_unslash( $_POST['form'] ) ) : '';
 		if ( ! preg_match( '/^(simple-[0-9]+|elementor-[a-z0-9]+)$/', $form ) ) {
 			wp_die( '', '', array( 'response' => 400 ) );
+		}
+		// Only issue tokens for forms that exist and can be submitted, and cap how
+		// many tokens (transients) one IP can create.
+		if ( empty( $this->efwp_get_simple_form_config( $form ) ) ) {
+			wp_die( '', '', array( 'response' => 400 ) );
+		}
+		if ( $this->efwp_is_rate_limited( 'token', 30 ) ) {
+			wp_die( '', '', array( 'response' => 429 ) );
 		}
 
 		$nonce = uniqid( 'egoi_validator_', true );

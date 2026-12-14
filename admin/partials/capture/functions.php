@@ -42,16 +42,19 @@ function delete_simple_form( $id ) {
 		return false;
 	}
 
-	// delete simple form options
-	$wpdb->delete( $wpdb->prefix . 'options', array( 'option_name' => 'egoi_simple_form_' . $id ) );
+	// delete simple form options (delete_option also clears the object cache)
+	delete_option( 'egoi_simple_form_' . $id );
 
-	return $wpdb->delete(
+	$deleted = $wpdb->delete(
 		$wpdb->prefix . 'posts',
 		array(
 			'ID'        => $id,
 			'post_type' => 'egoi-simple-form',
 		)
 	);
+	clean_post_cache( $id );
+
+	return $deleted;
 }
 
 // Renders a "Delete" button that POSTs the deletion with a nonce. The form is

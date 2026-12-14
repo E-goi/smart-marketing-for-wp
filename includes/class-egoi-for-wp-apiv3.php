@@ -1072,7 +1072,7 @@ class EgoiApiV3 {
 		// Close the cURL session
 		curl_close($ch);
 
-		if($httpCode == 409 && $editContact == 'true'){
+		if ( $httpCode == 409 && ( $editContact === true || $editContact === 'true' ) ) {
 			return  $this->editContact( $listID, $resp['errors']['contacts'][0], $name, $lname, $extra_fields, $option, $ref_fields, $status, $tags );
 		} elseif ( $httpCode == 409 && isset( $resp['errors']['contacts'][0] ) ) {
 			// Contact already exists and the caller asked not to edit it: leave it
