@@ -4,6 +4,7 @@ $contact_forms = $this->egoiWpApi->getContactFormInfo();
 <form method="post" action="">
 	<?php settings_fields( 3 ); ?>
 	<input type="hidden" name="egoiform" value="egoi_int">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'integrations' ); ?>
 	<div class="smsnf-grid">
 		<div>
 			<?php if ( ! class_exists( 'WPCF7' ) ) { ?>

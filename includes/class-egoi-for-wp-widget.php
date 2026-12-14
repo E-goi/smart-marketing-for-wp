@@ -105,20 +105,25 @@ class Egoi4Widget extends WP_Widget {
 
 							$(".error<?php echo esc_attr($this->egoi_id) ?>").hide();
 							$("#Loading_<?php echo esc_attr($this->egoi_id) ?>").show();
+							// List, tag and double opt-in come from the server-side widget
+							// settings; the request only needs a single-use token.
+							$.post("<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>", { action: "egoi_get_security_token", form: "widget" })
+							.fail(function() {
+								$("#Loading_<?php echo esc_attr($this->egoi_id) ?>").hide();
+							})
+							.done(function(token) {
 							$.ajax({
 								type: "POST",
 								data: 
 								{
 									egoi_subscribe: "submited",
-									widget_list: $("input#egoi-list-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
+									security: token,
 									widget_fname: $("input#egoi-fname-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
 									widget_lname: $("input#egoi-lname-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
 									widget_email: $("input#egoi-email-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
 									widget_mobile: $("input#egoi-mobile-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
 									widget_id: $("input#egoi-id-sub<?php echo esc_attr($this->egoi_id) ?>").val(),
-									widget_tag: $("input#egoi-tag").val(),
 									widget_lang: $("input#egoi-lang").val(),
-									widget_double_optin: $("input#egoi-double-optin").val(),
 								},
 								success: function(response) {
 									$("#Loading_<?php echo esc_attr($this->egoi_id) ?>").hide();
@@ -133,6 +138,7 @@ class Egoi4Widget extends WP_Widget {
 										window.location.href="<?php echo esc_attr($this->redirect) ?>";
 									}
 								}
+							});
 							});
 							return false;
 						});
@@ -149,10 +155,7 @@ class Egoi4Widget extends WP_Widget {
 
 			<form name="egoi_contact" id="egoi-widget-form-<?php echo esc_attr($this->egoi_id) ?>" action="" method="post">
 				<input type="hidden" id="egoi-title" name="egoi-title" value="<?php echo esc_attr($title) ?>"/>
-				<input type="hidden" id="egoi-list" name="egoi-list" value="<?php echo esc_attr($list_id) ?>"/>
 				<input type="hidden" id="egoi-lang" name="egoi-lang" value="<?php echo esc_attr($language) ?>"/>
-				<input type="hidden" id="egoi-tag" name="egoi-tag" value="<?php echo esc_attr($tag) ?>"/>
-				<input type="hidden" id="egoi-double-optin" name="egoi-double-optin" value="<?php echo esc_attr($this->double_optin) ?>"/>
 
             <?php
 
@@ -186,7 +189,6 @@ class Egoi4Widget extends WP_Widget {
 			$link = ( array_key_exists( $language, $arr ) ) ?  $arr[ $language ] : $arr['pt'] ;
 			
             ?>
-			<input type='hidden' name='egoi-list-sub<?php echo esc_attr($this->egoi_id) ?>' id='egoi-list-sub<?php echo esc_attr($this->egoi_id) ?>' value='<?php echo esc_attr($list) ?>' />
 			<input type='hidden' name='egoi-id-sub<?php echo esc_attr($this->egoi_id) ?>' id='egoi-id-sub<?php echo esc_attr($this->egoi_id) ?>' value='<?php echo esc_attr($this->egoi_id) ?>' />
 			<input type='submit' class='submit_button' name='egoi-submit-sub<?php echo esc_attr($this->egoi_id) ?>' id='egoi-submit-sub<?php echo esc_attr($this->egoi_id) ?>' value='<?php echo esc_attr($button) ?>' style='<?php echo esc_attr($this->btn_width) ?>' />
                 <p><?php echo esc_url($link) ?></p>
@@ -445,20 +447,32 @@ function egoi_widget_request() {
 
 		$id = sanitize_key( $_POST['widget_id'] );
 
-		$fname = sanitize_text_field( $_POST['widget_fname'] );
-		$lname = sanitize_text_field( $_POST['widget_lname'] );
-
-		$tag  = sanitize_key( $_POST['widget_tag'] );
+		$fname = isset( $_POST['widget_fname'] ) ? sanitize_text_field( wp_unslash( $_POST['widget_fname'] ) ) : '';
+		$lname = isset( $_POST['widget_lname'] ) ? sanitize_text_field( wp_unslash( $_POST['widget_lname'] ) ) : '';
 
 		$opt     = get_option( 'egoi_widget' );
-		$Egoi4WP = $opt['egoi_widget'];
-
-		$list = $Egoi4WP['list'];
+		$Egoi4WP = isset( $opt['egoi_widget'] ) && is_array( $opt['egoi_widget'] ) ? $opt['egoi_widget'] : array();
 
 		// new options
-		$bcolor_success = 'background: ' . esc_textarea( $Egoi4WP['bcolor_success'] ) . '!important';
-		$bcolor_error   = 'background: ' . esc_textarea( $Egoi4WP['bcolor_error'] ) . '!important';
+		$bcolor_success = 'background: ' . esc_textarea( isset( $Egoi4WP['bcolor_success'] ) ? $Egoi4WP['bcolor_success'] : '' ) . '!important';
+		$bcolor_error   = 'background: ' . esc_textarea( isset( $Egoi4WP['bcolor_error'] ) ? $Egoi4WP['bcolor_error'] : '' ) . '!important';
 
+		// List, tag and double opt-in always come from the saved widget settings,
+		// never from the request. The request must carry a single-use token issued
+		// for the widget, and each IP has a submission limit (as for simple forms).
+		$public = new Egoi_For_Wp_Public();
+		$config = $public->efwp_get_simple_form_config( 'widget' );
+		if ( empty( $config ) || ! $public->efwp_consume_security_token( 'widget' ) || $public->efwp_is_rate_limited( 'submit', 10 ) ) {
+			?>
+			<div style='<?php echo esc_attr( $bcolor_error ); ?>' class='egoi-widget-error error<?php echo esc_attr( $id ); ?>'><?php echo esc_html( isset( $Egoi4WP['msg_error'] ) ? $Egoi4WP['msg_error'] : __( 'ERROR: invalid data submitted', 'egoi-for-wp' ) ); ?></div>
+			<?php
+			exit;
+		}
+
+		$list = $config['list'];
+		$tag  = $config['tag'];
+
+		$email = '';
 		if ( isset( $_POST['widget_email'] ) ) {
 
 			if ( $_POST['widget_email'] != '' ) {
@@ -492,11 +506,19 @@ function egoi_widget_request() {
 			}
 		}
 
+		// The API accepts contacts without an email, so require an email or a cellphone.
+		if ( $email === '' && empty( $mobile ) ) {
+			?>
+			<div style='<?php echo esc_attr( $bcolor_error ); ?>' class='egoi-widget-error error<?php echo esc_attr( $id ); ?>'><?php echo esc_html( isset( $Egoi4WP['msg_empty'] ) ? $Egoi4WP['msg_empty'] : '' ); ?></div>
+			<?php
+			exit;
+		}
+
 		$apikey = get_option( 'egoi_api_key' );
 		if ( ! empty( $apikey['api_key'] ) ) {
 				$egoiWpApiV3 = new EgoiApiV3( $apikey['api_key'] );
 	
-				$status = ! isset( $_POST['widget_double_optin'] ) || $_POST['widget_double_optin'] == 0 ? 'active' : 'unconfirmed';
+				$status = $config['double_optin'] === '1' ? 'unconfirmed' : 'active';
 
 				$refFields = array();
 
@@ -513,7 +535,8 @@ function egoi_widget_request() {
 					0,
 					$refFields,
 					$status,
-					array( intval( $tag ) )
+					array( intval( $tag ) ),
+					false // never overwrite or reactivate an existing contact from a public form
 				);
 
 

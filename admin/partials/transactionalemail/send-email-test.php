@@ -11,6 +11,7 @@ $options_list['from']                      = $transactionalEmailOptions['from'];
 $helper = new TransactionalEmailHelper();
 
 if ( isset( $_POST['action'] ) ) {
+	Egoi_For_Wp_Admin::verify_admin_form( 'transactional_email_test' );
 	$post = $_POST;
 
 	$helper->send_test_email( $post );
@@ -44,6 +45,7 @@ if ( isset( $_POST['action'] ) ) {
 			<form method="post" action="#">
 			<?php
 			settings_fields( 'egoi_transactional_email_test_email' );
+			Egoi_For_Wp_Admin::admin_form_nonce_field( 'transactional_email_test' );
 			settings_errors();
 			?>
 				<div class="smsnf-input-group">

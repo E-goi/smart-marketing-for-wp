@@ -16,6 +16,10 @@ $page = array(
 if ( ! empty( $_POST ) ) {
 
 	// on create a list
+	if ( isset( $_POST['egoi_wp_createlist'] ) ) {
+		Egoi_For_Wp_Admin::verify_admin_form( 'create_list' );
+	}
+
 	if ( isset( $_POST['egoi_wp_createlist'] ) && ( ! empty( $_POST['egoi_wp_title'] ) ) ) {
 
 		$name = sanitize_text_field( $_POST['egoi_wp_title'] );
@@ -266,6 +270,7 @@ if ( ! empty( $_POST ) ) {
 
 							<div class="e-goi-account-lists--create-list">
 								<form name='egoi_wp_createlist_form' method='post' action='<?php echo esc_attr( $_SERVER['REQUEST_URI'] ); ?>'>
+									<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'create_list' ); ?>
 
 									<div id="e-goi-create-list" style="display: none;">
 										<div class="e-goi-account-lists--create-name e-goi-fcenter">

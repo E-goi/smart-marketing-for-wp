@@ -1,5 +1,6 @@
 <?php
 if ( $_SERVER['REQUEST_METHOD'] === 'POST' ) {
+    Egoi_For_Wp_Admin::verify_admin_form( 'advanced_config' );
     foreach ( array( 'lazy_sync', 'backend_order', 'backend_order_state' ) as $field ) {
         if ( ! isset( $_POST[ $field ] ) ) {
             $this->options_list[ $field ] = false;
@@ -18,6 +19,7 @@ $countRequests = $converter->countRequestsWaiting();
 
 <div>
 	<form method="post" action="#">
+		<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'advanced_config' ); ?>
 		<?php if ( class_exists( 'WooCommerce' ) ) { ?>
 			<h5> <?php _e( 'Ecommerce', 'egoi-for-wp' ); ?> </h5>
 			<div class="egoi-sub-form-ident">

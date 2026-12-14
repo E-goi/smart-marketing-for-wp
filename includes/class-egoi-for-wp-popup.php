@@ -37,14 +37,79 @@ class EgoiPopUp {
 	}
 
 	public static function savePostPopup( $post ) {
-		if ( $post['popup_id'] == 'new' ) {
-			$post['popup_id'] = self::generateNextPopupId();
+		$popup_id = isset( $post['popup_id'] ) ? $post['popup_id'] : '';
+
+		if ( $popup_id !== 'new' && ! in_array( absint( $popup_id ), array_map( 'intval', self::getSavedPopUps() ), true ) ) {
+			return false;
 		}
 
-		$popup_id = esc_attr( $post['popup_id'] );
-		update_option( "egoi_popup_{$popup_id}", wp_json_encode( $post ) );
+		$config = self::sanitizePopupConfig( $post );
 
-		return $post['popup_id'];
+		$config['popup_id'] = $popup_id === 'new' ? self::generateNextPopupId() : absint( $popup_id );
+
+		update_option( 'egoi_popup_' . $config['popup_id'], wp_json_encode( $config ) );
+
+		return $config['popup_id'];
+	}
+
+	/**
+	 * Keep only the fields the popup form sends, each one in the shape the
+	 * popup templates expect. These values end up inside <style> and <script>
+	 * blocks on every front-end page, so nothing is stored as it came in.
+	 *
+	 * @param array $post Raw popup form data.
+	 * @return array
+	 */
+	private static function sanitizePopupConfig( $post ) {
+		$defaults = ( new self() )->getDefaultPopupData();
+		$config   = array();
+
+		foreach ( array( 'type', 'trigger', 'page_trigger_rule', 'form_orientation', 'show_until', 'popup_layout', 'show_logged', 'show_device' ) as $key ) {
+			$config[ $key ] = isset( $post[ $key ] ) && is_scalar( $post[ $key ] ) ? sanitize_key( $post[ $key ] ) : $defaults[ $key ];
+		}
+
+		// 'new' and 'disabled' are the "no form selected" values of the form select.
+		$form_id           = isset( $post['form_id'] ) && is_scalar( $post['form_id'] ) ? sanitize_key( $post['form_id'] ) : '';
+		$config['form_id'] = in_array( $form_id, array( 'new', 'disabled' ), true ) ? $form_id : absint( $form_id );
+
+		$config['border_radius']  = isset( $post['border_radius'] ) && is_scalar( $post['border_radius'] ) ? absint( $post['border_radius'] ) : 0;
+		$config['side_image']     = isset( $post['side_image'] ) && is_scalar( $post['side_image'] ) ? absint( $post['side_image'] ) : 0;
+		$config['trigger_option'] = isset( $post['trigger_option'] ) && is_scalar( $post['trigger_option'] ) ? sanitize_text_field( $post['trigger_option'] ) : $defaults['trigger_option'];
+		$config['title']          = isset( $post['title'] ) && is_scalar( $post['title'] ) ? sanitize_text_field( $post['title'] ) : '';
+
+		$config['background_color'] = self::sanitizeCssColor( isset( $post['background_color'] ) ? $post['background_color'] : '', $defaults['background_color'] );
+		$config['font_color']       = self::sanitizeCssColor( isset( $post['font_color'] ) ? $post['font_color'] : '', '' );
+
+		$max_width           = isset( $post['max_width'] ) && is_scalar( $post['max_width'] ) ? trim( (string) $post['max_width'] ) : '';
+		$config['max_width'] = preg_match( '/^\d{1,5}(\.\d{1,2})?(px|%|em|rem|vw)?$/', $max_width ) ? $max_width : $defaults['max_width'];
+
+		$config['page_trigger'] = array();
+		if ( isset( $post['page_trigger'] ) && is_array( $post['page_trigger'] ) ) {
+			$config['page_trigger'] = array_values( array_filter( array_map( 'absint', $post['page_trigger'] ) ) );
+		}
+
+		// Rich content and custom CSS keep their markup: they are escaped when
+		// printed (wp_kses_post() and esc_textarea()).
+		$config['content']    = isset( $post['content'] ) && is_string( $post['content'] ) ? $post['content'] : $defaults['content'];
+		$config['custom_css'] = isset( $post['custom_css'] ) && is_string( $post['custom_css'] ) ? $post['custom_css'] : '';
+
+		return $config;
+	}
+
+	/**
+	 * Accept a hex, rgb()/rgba() or named CSS color; anything else falls back
+	 * to $fallback.
+	 *
+	 * @param mixed  $value    Submitted value.
+	 * @param string $fallback Value used when $value is not a color.
+	 * @return string
+	 */
+	private static function sanitizeCssColor( $value, $fallback ) {
+		$value = is_scalar( $value ) ? trim( (string) $value ) : '';
+		if ( preg_match( '/^(#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.\s,%]+\)|[a-zA-Z]{1,30})$/', $value ) ) {
+			return $value;
+		}
+		return $fallback;
 	}
 
 	private static function generateNextPopupId() {
@@ -475,8 +540,8 @@ class EgoiPopUp {
 				<?php } ?>
 		<?php
 		if ( ! empty( $config['border_radius'] ) ) {
-			echo "border: 0px solid {$config['background_color']};";
-			echo "border-radius: {$config['border_radius']}px;";
+			echo 'border: 0px solid ' . esc_attr( self::sanitizeCssColor( $config['background_color'], '' ) ) . ';';
+			echo 'border-radius: ' . absint( $config['border_radius'] ) . 'px;';
 		}
 		if ( $config['type'] == 'rightside' && $production ) {
 			?>

@@ -2,6 +2,8 @@
 // cria/atualiza widget
 if ( isset( $_POST['egoi_widget'] )  ) {
 
+	Egoi_For_Wp_Admin::verify_admin_form( 'widget_options' );
+
 	if( !isset($_POST['egoi_widget']['bcolor_success'])){
 		$_POST['egoi_widget']['bcolor_success'] = '#00ff00';
 	}
@@ -22,7 +24,8 @@ if ( isset( $_POST['egoi_widget'] )  ) {
 		$_POST['egoi_widget']['double_optin'] = 0;
 	}
 
-	update_option( sanitize_key($_POST['egoiform']), [
+	// The option name is fixed: it never comes from the request.
+	update_option( 'egoi_widget', [
             'egoi_widget' => [
                 'enabled' => sanitize_key($_POST['egoi_widget']['enabled']),
                 'double_optin' => sanitize_key($_POST['egoi_widget']['double_optin']),
@@ -129,6 +132,7 @@ if(isset($form_id)) { $FORM_OPTION = get_optionsform( $form_id ); }
 ?>
 
 <form id="smsnf-widget-options" action="#" method="post">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'widget_options' ); ?>
 	<?php if(isset($FORM_OPTION)) { settings_fields( $FORM_OPTION ); }?>
 
 	<input type="hidden" name="widget" value="1">

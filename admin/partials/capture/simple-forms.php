@@ -1,6 +1,8 @@
 <?php
 if ( isset( $_POST['id_simple_form'] ) ) {
 
+	Egoi_For_Wp_Admin::verify_admin_form( 'simple_form' );
+
 	function saveSimpleForm() {
 		global $wpdb;
 
@@ -40,7 +42,7 @@ if ( isset( $_POST['id_simple_form'] ) ) {
 				'post_name'         => $post_name,
 				'post_modified'     => $date,
 				'post_modified_gmt' => $date,
-				'guid'              => $_SERVER['HTTP_REFERER'],
+				'guid'              => isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '',
 				'post_type'         => 'egoi-simple-form',
 			);
 
@@ -58,6 +60,12 @@ if ( isset( $_POST['id_simple_form'] ) ) {
 
 		} else {
 
+			// Only an existing simple form can be updated here, never any other post.
+			$id_simple_form = absint( $_POST['id_simple_form'] );
+			if ( ! $id_simple_form || get_post_type( $id_simple_form ) !== 'egoi-simple-form' ) {
+				wp_die( esc_html__( 'Sorry, you are not allowed to access this page.' ), '', array( 'response' => 403 ) );
+			}
+
 			$post = array(
 				'post_author'       => $user->ID,
 				'post_content'      => wp_kses_normalize_entities( $_POST['html_code'] ),
@@ -65,12 +73,15 @@ if ( isset( $_POST['id_simple_form'] ) ) {
 				'post_name'         => $post_name,
 				'post_modified'     => $date,
 				'post_modified_gmt' => $date,
-				'guid'              => $_SERVER['HTTP_REFERER'],
+				'guid'              => isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( $_SERVER['HTTP_REFERER'] ) ) : '',
 			);
 
-			$where          = array( 'ID' => sanitize_key( $_POST['id_simple_form'] ) );
+			$where = array(
+				'ID'        => $id_simple_form,
+				'post_type' => 'egoi-simple-form',
+			);
 			$wpdb->update( $table, $post, $where );
-			$id_simple_form = sanitize_key( $_POST['id_simple_form'] );
+			clean_post_cache( $id_simple_form );
 
 			// update simple form options
 			$options = array(
@@ -80,6 +91,7 @@ if ( isset( $_POST['id_simple_form'] ) ) {
 			$where2 = array( 'option_name' => 'egoi_simple_form_' . $id_simple_form );
 
 			$wpdb->update( $table2, $options, $where2 );
+			wp_cache_delete( 'egoi_simple_form_' . $id_simple_form, 'options' );
 		}
 
 		$shortcode = '[egoi-simple-form id="' . $id_simple_form . '"]';
@@ -146,6 +158,7 @@ $defaultPrefix = ! empty( $countryCodes[ $key ] ) ? $countryCodes[ $key ]['prefi
 
 
 <form id="smsnf-simple-forms-form" method="post" action="#">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'simple_form' ); ?>
 	<div class="smsnf-grid">
 		<div>
 			<input name="action" type="hidden" value="1" />
