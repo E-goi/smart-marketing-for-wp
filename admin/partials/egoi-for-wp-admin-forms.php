@@ -25,7 +25,8 @@ if ( isset( $_POST['egoi_capture_delete'] ) ) {
 	$delete_id   = isset( $_POST['egoi_capture_delete_id'] ) ? absint( $_POST['egoi_capture_delete_id'] ) : 0;
 
 	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'egoi-for-wp' ), 403 );
+		// WordPress core string (default text domain), already translated in every locale.
+		wp_die( esc_html__( 'Sorry, you are not allowed to access this page.' ), 403 );
 	}
 	check_admin_referer( 'egoi_capture_delete_' . $delete_type . '_' . $delete_id, 'egoi_capture_delete_nonce' );
 
