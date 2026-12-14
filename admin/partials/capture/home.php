@@ -26,7 +26,6 @@ $popups = EgoiPopUp::getSavedPopUps();
 					$enable      = $simple_form->post_status == 'publish';
 					$title       = $simple_form->post_title;
 					$edit_link   = sprintf( '?page=egoi-4-wp-form&sub=simple-forms&edit_simple_form=1&form=%d', $id );
-					$delete_link = sprintf( '?page=egoi-4-wp-form&del_simple_form=%d', $id );
 				?>
 				<tr>
 					<td style="width:1%">
@@ -48,7 +47,7 @@ $popups = EgoiPopUp::getSavedPopUps();
 					<!--<td class="<?php echo $enable ? '-enable' : '-disable'; ?>"><?php echo $enable ? 'Ativo' : 'Inativo'; ?></td>-->
 					<td style="width:1%">
 						<a class="smsnf-btn" href="<?php echo esc_url($edit_link); ?>"><?php _e( 'Edit', 'egoi-for-wp' ); ?></a>
-						<a class="smsnf-btn delete-adv-form" href="<?php echo esc_attr( $delete_link ); ?>"><?php _e( 'Delete', 'egoi-for-wp' ); ?></a>
+						<?php echo get_capture_delete_button( 'simple_form', $id ); ?>
 					</td>
 				</tr>
 			<?php endforeach; ?>
@@ -76,7 +75,6 @@ $popups = EgoiPopUp::getSavedPopUps();
 			$popup_data = ( new EgoiPopUp( sanitize_key($form) ) )->getPopupSavedData();
 
 			$edit_link   = sprintf( '?page=egoi-4-wp-form&sub=popup&popup_id=%d', sanitize_key($form) );
-			$delete_link = sprintf( '?page=egoi-4-wp-form&del_popup=%d', sanitize_key($form) );
 			?>
 			<tr <?php if(isset($_GET['highlight'])) {echo $form == $_GET['highlight'] ? 'class="pulse-highlight"' : ''; }?>>
 				<td><?php echo esc_textarea($form); ?></td>
@@ -84,7 +82,7 @@ $popups = EgoiPopUp::getSavedPopUps();
 				<td><?php echo esc_textarea($popup_data['title']); ?></td>
 				<td>
 					<a class="smsnf-btn" href="<?php echo esc_attr( $edit_link ); ?>"><?php _e( 'Edit', 'egoi-for-wp' ); ?></a>
-					<a class="smsnf-btn delete-adv-form" href="<?php echo esc_attr( $delete_link ); ?>"><?php _e( 'Delete', 'egoi-for-wp' ); ?></a>
+					<?php echo get_capture_delete_button( 'popup', $form ); ?>
 				</td>
 			</tr>
 		<?php endforeach; ?>
@@ -93,6 +91,26 @@ $popups = EgoiPopUp::getSavedPopUps();
 <?php endif; ?>
 
 <script>
+
+	function egoiCaptureDelete(link) {
+		var form = document.createElement('form');
+		form.method = 'post';
+		form.action = '?page=egoi-4-wp-form';
+		var fields = {
+			egoi_capture_delete: link.getAttribute('data-type'),
+			egoi_capture_delete_id: link.getAttribute('data-id'),
+			egoi_capture_delete_nonce: link.getAttribute('data-nonce')
+		};
+		for (var name in fields) {
+			var input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = name;
+			input.value = fields[name];
+			form.appendChild(input);
+		}
+		document.body.appendChild(form);
+		form.submit();
+	}
 
 	jQuery(document).ready(function($) {
 		$(".pulse-highlight").each(function( index ) {

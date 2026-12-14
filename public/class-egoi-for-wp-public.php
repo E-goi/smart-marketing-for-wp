@@ -395,9 +395,6 @@ class Egoi_For_Wp_Public {
 
         $content = '<form id="'.esc_attr( $simple_form ).'" class="egoi_simple_form" method="post" action="/">
 			<input type="hidden" name="egoi_simple_form" id="egoi_simple_form" value="' . esc_attr( $id ) . '">
-			<input type="hidden" name="egoi_list" id="egoi_list" value="'.esc_attr( $data->list ).'">
-			<input type="hidden" name="egoi_tag" id="egoi_tag" value="'.esc_attr( $data->tag ).'">
-			<input type="hidden" name="egoi_double_optin" id="egoi_double_optin" value="'.esc_attr( $data->double_optin ).'">
 			<input type="hidden" name="validation_status" id="validation_status" value="valid">
 			'. wp_kses($html_code->post_content, self::WP_KSES_OPTION_SIMPLE_FORM) . '
 			<div id="'.esc_attr( $simple_form_result ).'" class="egoi_simple_form_success_wrapper" style="margin:10px 0px; padding:12px; display:none;"></div>
@@ -484,25 +481,32 @@ class Egoi_For_Wp_Public {
 					var egoi_email = jQuery("#<?php echo esc_attr( $simple_form ); ?> input[name=egoi_email]").val();
 					var egoi_country_code	= jQuery("#<?php echo esc_attr( $simple_form ); ?> select[name=egoi_country_code]").val();
 					var egoi_mobile	= jQuery("#<?php echo esc_attr( $simple_form ); ?> input[name=egoi_mobile]").val();
-					var egoi_list = jQuery("#<?php echo esc_attr( $simple_form ); ?> input[name=egoi_list]").val();
-					var egoi_tag = jQuery("#<?php echo esc_attr( $simple_form ); ?> input[name=egoi_tag]").val();
-					var egoi_double_optin = jQuery("#<?php echo esc_attr( $simple_form ); ?> input[name=egoi_double_optin]").val();
 
+					// List, tag and double opt-in are read on the server from the saved
+					// form; the token is bound to this form and fetched right before
+					// submit so page caches never serve a stale one (BB-30278).
 					var data = {
 						"action": "egoi_simple_form_submit",
 						"egoi_simple_form": egoi_simple_form,
 						"egoi_name": egoi_name,
 						"egoi_email": egoi_email,
 						"egoi_country_code": egoi_country_code,
-						"egoi_mobile": egoi_mobile,
-						"egoi_list": egoi_list,
-						"egoi_tag": egoi_tag,
-						"egoi_double_optin" : egoi_double_optin
+						"egoi_mobile": egoi_mobile
 					};
 
-						var posting = jQuery.post(ajaxurl, data);
+						var posting = jQuery.post(ajaxurl, {
+							action: "egoi_get_security_token",
+							form: "simple-" + egoi_simple_form,
+							_: Date.now() + "_" + Math.random()
+						}).then(function (token) {
+							data["security"] = token;
+							return jQuery.post(ajaxurl, data);
+						});
 
-						posting.done(function( data ) {
+						posting.always(function( data ) {
+							if (typeof data !== "string") {
+								data = "<?php echo esc_js( __( 'ERROR: invalid data submitted', 'egoi-for-wp' ) ); ?>";
+							}
 							if (data.substring(0, 5) != "ERROR" && data.substring(0, 4) != "ERRO") {
 
 								var event = new Event("<?php echo esc_attr( $simple_form ); ?>");
@@ -795,17 +799,36 @@ class Egoi_For_Wp_Public {
 	public function efwp_process_simple_form_add() {
 		$api = new Egoi_For_Wp();
 
-		// double opt-in
-		$status    = sanitize_key( $_POST['egoi_double_optin'] ) == '1' ? 1 : 0;
+		$is_elementor = ! empty( $_POST['elementorEgoiForm'] );
+		$form_key     = $is_elementor
+			? 'elementor-' . sanitize_key( wp_unslash( $_POST['elementorEgoiForm'] ) )
+			: 'simple-' . ( isset( $_POST['egoi_simple_form'] ) ? absint( $_POST['egoi_simple_form'] ) : 0 );
+
+		if ( ! $this->efwp_consume_security_token( $form_key ) || $this->efwp_is_rate_limited() ) {
+			_e( 'ERROR: invalid data submitted', 'egoi-for-wp' );
+			wp_die();
+		}
+
+		// List, tag and double opt-in always come from the saved form configuration,
+		// never from the request, so a visitor can't pick another list or tag.
+		$config = $this->efwp_get_simple_form_config( $form_key );
+		if ( empty( $config ) || empty( $config['list'] ) ) {
+			_e( 'ERROR: invalid data submitted', 'egoi-for-wp' );
+			wp_die();
+		}
+
+		$list_id   = $config['list'];
+		$status    = $config['double_optin'] == '1' ? 1 : 0;
+		$tags      = empty( $config['tag'] ) ? array() : array( $config['tag'] );
 		$form_data = array();
 
-		if ( empty( $_POST['elementorEgoiForm'] ) ) {// old simple forms
+		if ( ! $is_elementor ) {// old simple forms
 
 			$form_data = array(
 				'email'      => sanitize_email( $_POST['egoi_email'] ),
 				'cellphone'  => empty($_POST['egoi_mobile']) ? '' : sanitize_text_field( $_POST['egoi_country_code'] . '-' . $_POST['egoi_mobile'] ),
 				'first_name' => sanitize_text_field( stripslashes( $_POST['egoi_name'] ) ),
-				'tags'       => array( sanitize_key( $_POST['egoi_tag'] ) ),
+				'tags'       => $tags,
 				'status'     => $status,
 			);
 
@@ -815,8 +838,10 @@ class Egoi_For_Wp_Public {
 				$refFields['cell'] = $form_data['cellphone'];
 			}
 
+			// editContact=false: an anonymous submit must never overwrite (or
+			// re-activate) a contact that already exists in the list.
 			$add = $this->egoiWpApiV3->addContact(
-				sanitize_key( $_POST['egoi_list'] ),
+				$list_id,
 				$form_data['email'],
 				$form_data['first_name'],
 				'',
@@ -824,36 +849,24 @@ class Egoi_For_Wp_Public {
 				$status,
 				$refFields,
 				$status == 0 ? 'active' : 'unconfirmed',
-				$form_data['tags']
+				$form_data['tags'],
+				false
 			);
 		} else {
-            if (empty($_POST['security'])) {
-                _e('ERROR: invalid data submitted', 'egoi-for-wp');
-                exit;
-            }
-            $nonce = $_POST['security'];
-            $nonce_used = get_transient('egoi_validator_' . $nonce);
-            if (!$nonce_used) {
-                _e( 'ERROR: invalid data submitted', 'egoi-for-wp' );
-                exit;
-            }
-
-            delete_transient('egoi_validator_' . $_POST['security']);
-
 			$form_data = array(
 				'email'      => sanitize_email( $_POST['email'] ),
 				'cellphone'  => isset($_POST['cellphone']) ? sanitize_text_field( $_POST['cellphone'] ) : '',
                 'telephone'  => isset($_POST['telephone']) ? sanitize_text_field( $_POST['telephone'] ) : '',
                 'first_name' => isset($_POST['first_name']) ? sanitize_text_field( stripslashes( $_POST['first_name'] ) ) : '',
 				'last_name'  => isset($_POST['last_name']) ? sanitize_text_field( stripslashes( $_POST['last_name'] ) ) : '',
-				'tags'       => isset($_POST['egoi_tag']) ? array( sanitize_key( $_POST['egoi_tag'] )) : array(),
+				'tags'       => $tags,
 				'birth_date' => isset($_POST['birth_date']) ? sanitize_text_field( stripslashes( $_POST['birth_date'] ) ) : '',
 				'lang'		 => isset($_POST['lang']) ? sanitize_text_field( stripslashes( $_POST['lang'] ) ) : '',
 				'status'     => $status,
 			);
 
 			$add = $this->egoiWpApiV3->addContact(
-				sanitize_key( $_POST['egoi_list'] ),
+				$list_id,
 				$form_data['email'],
 				$form_data['first_name'],
 				$form_data['last_name'],
@@ -861,14 +874,14 @@ class Egoi_For_Wp_Public {
 				1,
 				array('tel' => $form_data['telephone'], 'cell' => $form_data['cellphone'], 'bd' => $form_data['birth_date'], 'lang' => $form_data['lang']),
 				$status == 0 ? 'active' : 'unconfirmed',
-				$form_data['tags']
+				$form_data['tags'],
+				false
 			);
 		}
 
-		if ( isset($add) && !isset($add['errors'])) {
-			if ( empty( $_POST['elementorEgoiForm'] ) ) {
-				$form_id = sanitize_key( $_POST['egoi_simple_form'] );
-				$api->smsnf_save_form_subscriber( $form_id, 'simple-form', $add, $_POST['egoi_list'], $form_data['email'] );
+		if ( ! empty( $add ) && ! isset( $add['errors'] ) ) {
+			if ( ! $is_elementor ) {
+				$api->smsnf_save_form_subscriber( absint( $_POST['egoi_simple_form'] ), 'simple-form', $add, $list_id, $form_data['email'] );
 			}
 
 			_e( 'Contact was successfully registered!', 'egoi-for-wp' );
@@ -878,6 +891,80 @@ class Egoi_For_Wp_Public {
 		}
 
 		wp_die(); // this is required to terminate immediately and return a proper response
+	}
+
+	/**
+	 * Server-side configuration (list, tag, double opt-in) of a public form.
+	 *
+	 * @param string $form_key "simple-<post id>" or "elementor-<widget id>".
+	 * @return array|null
+	 */
+	private function efwp_get_simple_form_config( $form_key ) {
+		if ( strpos( $form_key, 'simple-' ) === 0 ) {
+			$id = absint( substr( $form_key, 7 ) );
+			if ( ! $id || get_post_type( $id ) !== 'egoi-simple-form' || get_post_status( $id ) !== 'publish' ) {
+				return null;
+			}
+			$data = json_decode( get_option( 'egoi_simple_form_' . $id ) );
+			if ( empty( $data ) ) {
+				return null;
+			}
+			return array(
+				'list'         => isset( $data->list ) ? sanitize_key( $data->list ) : '',
+				'tag'          => isset( $data->tag ) ? sanitize_key( $data->tag ) : '',
+				'double_optin' => isset( $data->double_optin ) ? (string) $data->double_optin : '0',
+			);
+		}
+
+		if ( strpos( $form_key, 'elementor-' ) === 0 ) {
+			$options = get_option( 'egoi_sync' );
+			if ( empty( $options['list'] ) ) {
+				return null;
+			}
+			// Saved by the widget each time it renders; until then fall back to
+			// the safest settings (no tag, double opt-in).
+			$widget = get_option( 'egoi_elementor_form_' . sanitize_key( substr( $form_key, 10 ) ) );
+			return array(
+				'list'         => sanitize_key( $options['list'] ),
+				'tag'          => is_array( $widget ) && ! empty( $widget['tag'] ) ? sanitize_key( $widget['tag'] ) : '',
+				'double_optin' => is_array( $widget ) && isset( $widget['double_optin'] ) ? (string) $widget['double_optin'] : '1',
+			);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Validates and burns a single-use token issued for this exact form.
+	 */
+	private function efwp_consume_security_token( $form_key ) {
+		if ( empty( $_POST['security'] ) ) {
+			return false;
+		}
+		$token = sanitize_text_field( wp_unslash( $_POST['security'] ) );
+		$bound = get_transient( 'egoi_validator_' . $token );
+		if ( empty( $bound ) || ! is_string( $bound ) || ! hash_equals( $bound, $form_key ) ) {
+			return false;
+		}
+		delete_transient( 'egoi_validator_' . $token );
+		return true;
+	}
+
+	/**
+	 * Basic per-IP throttle for the anonymous form submit.
+	 */
+	private function efwp_is_rate_limited() {
+		$limit  = (int) apply_filters( 'egoi_simple_form_rate_limit', 10 );
+		$window = (int) apply_filters( 'egoi_simple_form_rate_window', 10 * MINUTE_IN_SECONDS );
+		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$key    = 'egoi_sf_rl_' . md5( $ip );
+		$count  = (int) get_transient( $key );
+
+		if ( $count >= $limit ) {
+			return true;
+		}
+		set_transient( $key, $count + 1, $window );
+		return false;
 	}
 
 	/**
@@ -894,8 +981,15 @@ class Egoi_For_Wp_Public {
 		// Explicit no-cache headers stop well-behaved caches from storing this response.
 		nocache_headers();
 
+		// The token is bound to the form it was issued for (BB-30278), so it
+		// can't be reused to submit a different form.
+		$form = isset( $_POST['form'] ) ? sanitize_text_field( wp_unslash( $_POST['form'] ) ) : '';
+		if ( ! preg_match( '/^(simple-[0-9]+|elementor-[a-z0-9]+)$/', $form ) ) {
+			wp_die( '', '', array( 'response' => 400 ) );
+		}
+
 		$nonce = uniqid( 'egoi_validator_', true );
-		set_transient( 'egoi_validator_' . $nonce, true, 3600 );
+		set_transient( 'egoi_validator_' . $nonce, $form, 3600 );
 
 		echo esc_html( $nonce );
 
