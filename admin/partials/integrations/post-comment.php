@@ -6,6 +6,7 @@
 
     ?>
 	<input type="hidden" name="egoiform" value="egoi_int">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'integrations' ); ?>
 	<div class="smsnf-grid">
 		<div>
 

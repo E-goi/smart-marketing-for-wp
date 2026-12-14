@@ -5,6 +5,7 @@ $mapped        = Egoi_For_Wp::getGravityFormsInfo();
 <form method="post" action="" id="egoi_form_mappable">
 	<?php settings_fields( 4 ); ?>
 	<input type="hidden" name="egoiform" value="egoi_int">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'integrations' ); ?>
 	<input type="hidden" id="egoi_map_to_save" name="egoi_map_to_save" value="">
 	<div class="smsnf-grid">
 		<div>

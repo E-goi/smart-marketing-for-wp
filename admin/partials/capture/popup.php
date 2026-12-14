@@ -3,6 +3,7 @@
 require_once plugin_dir_path( __FILE__ ) . '../../../includes/class-egoi-for-wp-popup.php';
 require_once plugin_dir_path( __FILE__ ) . 'functions.php';
 if ( ! empty( $_POST ) ) {
+	Egoi_For_Wp_Admin::verify_admin_form( 'popup' );
 	$id = EgoiPopUp::savePostPopup( $_POST );
 	if ( $id !== false ) {
 		echo get_notification( __( 'Popups', 'egoi-for-wp' ), __( 'Your popup was saved successfully', 'egoi-for-wp' ) );
@@ -27,6 +28,7 @@ $editor_id = 'content';
 
 
 <form id="smsnf-popup-form" method="post" action="#">
+	<?php Egoi_For_Wp_Admin::admin_form_nonce_field( 'popup' ); ?>
 
 	<input type="hidden" id="popup_id" name="popup_id" value="<?php echo esc_attr($popup_id); ?>">
 

@@ -14,6 +14,7 @@ $helper = new TransactionalEmailHelper();
 $senders = $helper->get_email_senders();
 
 if ( isset( $_POST['action'] ) ) {
+	Egoi_For_Wp_Admin::verify_admin_form( 'transactional_email' );
 
 	$post         = $_POST;
 	$options_list = array_merge( $this->options_list, $post['egoi_transactional_email'] );
@@ -31,6 +32,7 @@ if ( isset( $_POST['action'] ) ) {
 		<?php
 
 			settings_fields( 'egoi_transactional_email' );
+			Egoi_For_Wp_Admin::admin_form_nonce_field( 'transactional_email' );
 			settings_errors();
 		?>
 

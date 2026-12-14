@@ -382,8 +382,10 @@ class Egoi_For_Wp_Public {
 		$options            = get_option( 'egoi_simple_form_' . $id );
 		$data               = json_decode( $options );
 
+		// Only simple forms are rendered: the shortcode id must never expose the
+		// content of another (e.g. private or draft) post.
 		$table     = $wpdb->prefix . 'posts';
-		$html_code = $wpdb->get_row( " SELECT post_content, post_title FROM $table WHERE ID = '$id' " );
+		$html_code = $wpdb->get_row( $wpdb->prepare( "SELECT post_content, post_title FROM $table WHERE ID = %d AND post_type = 'egoi-simple-form'", absint( $id ) ) );
         if(empty($html_code)){
             return;
         }
@@ -921,10 +923,24 @@ class Egoi_For_Wp_Public {
 	/**
 	 * Server-side configuration (list, tag, double opt-in) of a public form.
 	 *
-	 * @param string $form_key "simple-<post id>" or "elementor-<widget id>".
+	 * @param string $form_key "simple-<post id>", "elementor-<widget id>" or "widget".
 	 * @return array|null
 	 */
-	private function efwp_get_simple_form_config( $form_key ) {
+	public function efwp_get_simple_form_config( $form_key ) {
+		if ( $form_key === 'widget' ) {
+			// Classic "Smart Marketing Widget": one configuration for every instance.
+			$opt    = get_option( 'egoi_widget' );
+			$widget = isset( $opt['egoi_widget'] ) && is_array( $opt['egoi_widget'] ) ? $opt['egoi_widget'] : array();
+			if ( empty( $widget['enabled'] ) || empty( $widget['list'] ) ) {
+				return null;
+			}
+			return array(
+				'list'         => sanitize_key( $widget['list'] ),
+				'tag'          => ! empty( $widget['tag-egoi'] ) ? sanitize_key( $widget['tag-egoi'] ) : '',
+				'double_optin' => isset( $widget['double_optin'] ) && (string) $widget['double_optin'] === '1' ? '1' : '0',
+			);
+		}
+
 		if ( strpos( $form_key, 'simple-' ) === 0 ) {
 			$id = absint( substr( $form_key, 7 ) );
 			if ( ! $id || get_post_type( $id ) !== 'egoi-simple-form' || get_post_status( $id ) !== 'publish' ) {
@@ -969,7 +985,7 @@ class Egoi_For_Wp_Public {
 	/**
 	 * Validates and burns a single-use token issued for this exact form.
 	 */
-	private function efwp_consume_security_token( $form_key ) {
+	public function efwp_consume_security_token( $form_key ) {
 		if ( empty( $_POST['security'] ) ) {
 			return false;
 		}
@@ -988,7 +1004,7 @@ class Egoi_For_Wp_Public {
 	 * @param string $bucket  "submit" or "token"; each has its own counter.
 	 * @param int    $default Default number of requests allowed per window.
 	 */
-	private function efwp_is_rate_limited( $bucket, $default ) {
+	public function efwp_is_rate_limited( $bucket, $default ) {
 		$limit  = (int) apply_filters( 'egoi_simple_form_rate_limit', $default, $bucket );
 		$window = (int) apply_filters( 'egoi_simple_form_rate_window', 10 * MINUTE_IN_SECONDS, $bucket );
 		$ip     = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
@@ -1019,7 +1035,7 @@ class Egoi_For_Wp_Public {
 		// The token is bound to the form it was issued for (BB-30278), so it
 		// can't be reused to submit a different form.
 		$form = isset( $_POST['form'] ) ? sanitize_text_field( wp_unslash( $_POST['form'] ) ) : '';
-		if ( ! preg_match( '/^(simple-[0-9]+|elementor-[a-z0-9]+)$/', $form ) ) {
+		if ( ! preg_match( '/^(simple-[0-9]+|elementor-[a-z0-9]+|widget)$/', $form ) ) {
 			wp_die( '', '', array( 'response' => 400 ) );
 		}
 		// Only issue tokens for forms that exist and can be submitted, and cap how

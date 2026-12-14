@@ -14,26 +14,47 @@ $page    = array(
 );
 
 if ( isset( $_POST['action'] ) ) {
-	$egoiform  = sanitize_text_field( $_POST['egoiform'] );
-	$prev_data = get_option( $egoiform );
-	$post      = $_POST;
-	if ( ! empty( $post['egoi_map_to_save'] ) ) {
-		$obj = json_decode( str_replace( '\"', '"', $post['egoi_map_to_save'] ), true );
-		$map = array();
-		foreach ( $obj as $field ) {
-			$map[ (string) $field[0] ] = $field[1];
+	Egoi_For_Wp_Admin::verify_admin_form( 'integrations' );
+
+	// Only the plugin's own integrations option is saved here, and only with
+	// the fields its forms send: the option name and its keys never come
+	// from the request.
+	$prev_data = get_option( 'egoi_int' );
+	$post      = array();
+
+	if ( isset( $_POST['egoi_int'] ) && is_array( $_POST['egoi_int'] ) ) {
+		foreach ( array( 'enable_cf', 'list_cf', 'edit', 'enable_pc', 'list_cp', 'enable_gf', 'edit_gf' ) as $key ) {
+			if ( isset( $_POST['egoi_int'][ $key ] ) && is_scalar( $_POST['egoi_int'][ $key ] ) ) {
+				$post['egoi_int'][ $key ] = sanitize_key( wp_unslash( $_POST['egoi_int'][ $key ] ) );
+			}
 		}
-		Egoi_For_Wp::setGravityFormsInfo( $post['gravity_form'], $map );
-		if ( ! empty( $post['gf_tag'] ) ) {
-			Egoi_For_Wp::setGravityFormsTag( $post['gravity_form'], $post['gf_tag'] );
-			unset( $post['gf_tag'] );
-		}
-		unset( $post['egoi_map_to_save'] );
 	}
-	if ( empty( $prev_data ) ) {
-		update_option( $egoiform, $post );
+
+	if ( isset( $_POST['contact_form'] ) && is_array( $_POST['contact_form'] ) ) {
+		$post['contact_form'] = array_values( array_filter( array_map( 'absint', $_POST['contact_form'] ) ) );
+	}
+
+	if ( ! empty( $_POST['egoi_map_to_save'] ) && ! empty( $_POST['gravity_form'] ) ) {
+		$gravity_form = absint( $_POST['gravity_form'] );
+		$obj          = json_decode( wp_unslash( $_POST['egoi_map_to_save'] ), true );
+		$map          = array();
+		if ( is_array( $obj ) ) {
+			foreach ( $obj as $field ) {
+				if ( is_array( $field ) && isset( $field[0], $field[1] ) && is_scalar( $field[0] ) && is_scalar( $field[1] ) ) {
+					$map[ sanitize_text_field( (string) $field[0] ) ] = sanitize_text_field( (string) $field[1] );
+				}
+			}
+		}
+		Egoi_For_Wp::setGravityFormsInfo( $gravity_form, $map );
+		if ( ! empty( $_POST['gf_tag'] ) && is_scalar( $_POST['gf_tag'] ) ) {
+			Egoi_For_Wp::setGravityFormsTag( $gravity_form, sanitize_text_field( wp_unslash( $_POST['gf_tag'] ) ) );
+		}
+	}
+
+	if ( empty( $prev_data ) || ! is_array( $prev_data ) ) {
+		update_option( 'egoi_int', $post );
 	} else {
-		update_option( $egoiform, array_replace_recursive( $prev_data, $post ) );
+		update_option( 'egoi_int', array_replace_recursive( $prev_data, $post ) );
 	}
 
 	echo get_notification( __( 'Success', 'egoi-for-wp' ), __( 'Integrations Settings Updated!', 'egoi-for-wp' ) );
