@@ -1602,14 +1602,18 @@ class Egoi_For_Wp_Admin {
 				$download_expiry = get_post_meta( $product->ID, '_download_expiry', true );
 				$url             = get_permalink( $product->ID );
 
+				// Public endpoint: clamp the precision and the separator length so a
+				// request can't make number_format()/str_replace() exhaust memory.
 				if ( isset( $params['decimal_space'] ) && is_numeric( $params['decimal_space'] ) ) {
-					$price = number_format( (float) $price, (int) $params['decimal_space'] );
-					$sale  = number_format( (float) $sale, (int) $params['decimal_space'] );
+					$decimal_space = min( max( 0, (int) $params['decimal_space'] ), 6 );
+					$price         = number_format( (float) $price, $decimal_space );
+					$sale          = number_format( (float) $sale, $decimal_space );
 				}
 
 				if ( isset( $params['decimal_sep'] ) ) {
-					$price = str_replace( '.', str_replace( '"', '', $params['decimal_sep'] ), $price );
-					$sale  = str_replace( '.', str_replace( '"', '', $params['decimal_sep'] ), $sale );
+					$decimal_sep = mb_substr( str_replace( '"', '', (string) $params['decimal_sep'] ), 0, 2 );
+					$price       = str_replace( '.', $decimal_sep, $price );
+					$sale        = str_replace( '.', $decimal_sep, $sale );
 				}
 
 				$products_data['items']['item'][] = array(

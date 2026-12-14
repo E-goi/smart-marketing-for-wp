@@ -17,7 +17,29 @@ class CampaignWidget {
 	const SEND_CAMPAIGN_WEBPUSH   = 'https://api.egoiapp.com/campaigns/web-push/';
 	const GET_WEBPUSH_SITES       = 'https://api.egoiapp.com/webpush/sites';
 
+	const NONCE_ACTION = 'egoi_campaign_widget';
+	const NONCE_FIELD  = 'egoi_campaign_widget_nonce';
+
 	public function __construct(){}
+
+	/**
+	 * Whether the current user may see the campaign box and send campaigns.
+	 * The capability can be changed with the "egoi_campaign_widget_capability" filter.
+	 */
+	private function current_user_can_send_campaigns() {
+		return current_user_can( apply_filters( 'egoi_campaign_widget_capability', 'manage_options' ) );
+	}
+
+	/**
+	 * The request was posted from the campaign meta box (valid nonce) by an
+	 * allowed user.
+	 */
+	private function is_authorized_campaign_request() {
+		if ( ! $this->current_user_can_send_campaigns() || empty( $_POST[ self::NONCE_FIELD ] ) ) {
+			return false;
+		}
+		return (bool) wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST[ self::NONCE_FIELD ] ) ), self::NONCE_ACTION );
+	}
 
 	/**
 	 * Make a call to APIv3 to return the email senders list
@@ -45,6 +67,11 @@ class CampaignWidget {
 	 * Add the meta box data to post pages
 	 */
 	public function email_campaign_widget_meta_box() {
+		// The box shows the account's lists and senders and can send paid
+		// campaigns, so only users that can manage the plugin get it (BB-30278).
+		if ( ! $this->current_user_can_send_campaigns() ) {
+			return;
+		}
 
 		add_meta_box(
 			'post_widget_custom',
@@ -80,6 +107,10 @@ class CampaignWidget {
 	 * Set the meta box display options
 	 */
 	public function email_campaign_widget_display_meta_box( $post ) {
+		if ( ! $this->current_user_can_send_campaigns() ) {
+			return;
+		}
+		wp_nonce_field( self::NONCE_ACTION, self::NONCE_FIELD );
 
 		$apikey = $this->getApikey();
 		$api = new EgoiApiV3( $apikey );
@@ -302,6 +333,12 @@ class CampaignWidget {
 			return $post_id;
 		}
 
+		// Only a request coming from the meta box, by an allowed user, may change
+		// the campaign settings of a post.
+		if ( ! $this->is_authorized_campaign_request() ) {
+			return;
+		}
+
 		$this->save_webpush_content( $post_id );
 		$this->save_email_content( $post_id );
 
@@ -350,6 +387,10 @@ class CampaignWidget {
 	 * Creates email and webpush campaign and sends them
 	 */
 	public function create_campaign( $post ) {
+		if ( ! $this->is_authorized_campaign_request() ) {
+			return;
+		}
+
 		$was_posted = ! empty( $_POST );
 
 		$email_campaign_widget_checked   = $was_posted && array_key_exists( 'email_campaign_widget', $_POST ) && $_POST['email_campaign_widget'] === 'true';
