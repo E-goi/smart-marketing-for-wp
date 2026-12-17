@@ -117,6 +117,10 @@ class Egoi_For_Wp_Public {
 			return false;}
 		$bar_post = get_option( Egoi_For_Wp_Admin::BAR_OPTION_NAME );
 
+		// Nothing to render or process while the bar is disabled (BB-30320).
+		if ( ! is_array( $bar_post ) || empty( $bar_post['enabled'] ) ) {
+			return false;
+		}
 
 		// add new tag to E-goi
 		if ( isset($bar_post['tag-egoi']) && $bar_post['tag-egoi'] != '' ) {
@@ -302,7 +306,7 @@ class Egoi_For_Wp_Public {
 
 		// The endpoint is public, so only answer while the bar is actually
 		// enabled and pointed at a list (BB-30320).
-		if ( ! is_array( $bar ) || empty( $bar['enabled'] ) || empty( $bar['list'] ) ) {
+		if ( ! is_array( $bar ) || empty( $bar['enabled'] ) || empty( $bar['list'] ) || empty( $this->egoiWpApiV3 ) ) {
 			exit;
 		}
 
@@ -312,7 +316,7 @@ class Egoi_For_Wp_Public {
 			exit;
 		}
 
-		$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+		$email = isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 
 		if ( empty( $email ) ) {
 			$this->render_bar_message( $bar, __( 'Email can not be empty', 'egoi-for-wp' ), true );
@@ -336,7 +340,7 @@ class Egoi_For_Wp_Public {
 
 		$get = $this->egoiWpApiV3->searchContact( $bar['list'], $email );
 
-		if ( $this->is_api_error( $get ) ) {
+		if ( EgoiApiV3::isError( $get ) ) {
 			$this->render_bar_message( $bar, $generic_error, true );
 			exit;
 		}
@@ -350,9 +354,11 @@ class Egoi_For_Wp_Public {
 
 		$status = ! isset( $bar['double_optin'] ) || $bar['double_optin'] == 0 ? 'active' : 'unconfirmed';
 
-		$add = $this->egoiWpApiV3->addContact( $bar['list'], $email, $name, '', array(), 0, array(), $status, array( $tag ) );
+		// $editContact = false: an anonymous request must never overwrite or
+		// reactivate a contact that already exists (HTTP 409).
+		$add = $this->egoiWpApiV3->addContact( $bar['list'], $email, $name, '', array(), 0, array(), $status, array( $tag ), false );
 
-		if ( empty( $add ) || $this->is_api_error( $add ) || ( is_array( $add ) && isset( $add['error'] ) ) ) {
+		if ( empty( $add ) || EgoiApiV3::isError( $add ) || ( is_array( $add ) && isset( $add['error'] ) ) ) {
 			$this->render_bar_message( $bar, $generic_error, true );
 			exit;
 		}
@@ -362,17 +368,6 @@ class Egoi_For_Wp_Public {
 
 		$this->render_bar_message( $bar, $success, false );
 		exit;
-	}
-
-	/**
-	 * Tells whether an EgoiApiV3 result is the JSON error string its processErrors() returns.
-	 */
-	private function is_api_error( $result ) {
-		if ( ! is_string( $result ) || $result === '' || $result[0] !== '{' ) {
-			return false;
-		}
-		$decoded = json_decode( $result, true );
-		return is_array( $decoded ) && ( isset( $decoded['error'] ) || ( isset( $decoded['status'] ) && $decoded['status'] === 'error' ) );
 	}
 
 	/**
