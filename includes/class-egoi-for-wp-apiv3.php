@@ -1230,7 +1230,7 @@ class EgoiApiV3 {
 	 * Check if a contact exists using API V3
 	 */
 	public function searchContact( $listID, $email ) {
-		$url = self::APIV3 . '/contacts/search?type=email&contact=' . $email;
+		$url = self::APIV3 . '/contacts/search?' . http_build_query( array( 'type' => 'email', 'contact' => $email ), '', '&', PHP_QUERY_RFC3986 );
 
 		$client = new ClientHttp( $url, 'GET', $this->headers );
 
