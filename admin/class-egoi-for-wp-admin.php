@@ -1156,6 +1156,11 @@ class Egoi_For_Wp_Admin {
 			// check if subscriber exists
 			$get = $this->egoiWpApiV3->searchContact( $egoi_int['list_cf'], $email );
 
+			// The search failed: don't guess whether the contact exists.
+			if ( EgoiApiV3::isError( $get ) ) {
+				return;
+			}
+
 			if ( empty( $get ) ) {
 				if ( $subject ) { // check if tag exists in E-goi
 					$get_tags = $this->egoiWpApiV3->getTag( $subject );

@@ -5,7 +5,7 @@ Tags: Email Marketing, SMS Marketing, Newsletter, Marketing Automation, E-goi, E
 Requires at least: 4.7
 Tested up to: 6.7.1
 Requires PHP: 5.6
-Stable tag: 5.2.3
+Stable tag: 5.2.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -209,6 +209,12 @@ You can create and update your lists, see how many subscribers you have, but you
 
 
 == Changelog ==
+
+= 5.2.4 =
+- Security: the subscription bar only accepts submissions while it is enabled, is rate limited per IP and answers existing and new contacts the same way, so it can no longer be used to find out who is on the list
+- Security: the subscription bar stops on an invalid email and no longer overwrites or reactivates existing contacts
+- Security: the email is URL-encoded in the contact search, and a failed search is no longer treated as "contact not found" (subscription bar and Contact Form 7)
+- The subscription bar now shows an error message when the subscription fails
 
 = 5.2.3 =
 - Security: add nonce and capability checks to the admin settings forms (Integrations, Simple Forms, Popups, Widget Options, Advanced, Create List, Transactional Email and its test email)

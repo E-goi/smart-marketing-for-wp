@@ -1230,12 +1230,16 @@ class EgoiApiV3 {
 	 * Check if a contact exists using API V3
 	 */
 	public function searchContact( $listID, $email ) {
-		$url = self::APIV3 . '/contacts/search?type=email&contact=' . $email;
+		$url = self::APIV3 . '/contacts/search?' . http_build_query( array( 'type' => 'email', 'contact' => $email ), '', '&', PHP_QUERY_RFC3986 );
 
 		$client = new ClientHttp( $url, 'GET', $this->headers );
 
-		if ( $client->success() !== true ) {
-			return $this->processErrors( $client->getError() );
+		// ClientHttp never sets an error for HTTP failures, so check the status
+		// code too: a failed search must not look like "contact not found".
+		$code = (int) $client->getCode();
+		if ( $client->success() !== true || $code < 200 || $code >= 300 ) {
+			$error = $client->getError();
+			return $this->processErrors( ! empty( $error ) ? $error : 'HTTP ' . $code );
 		}
 
 		$result_client = json_decode( $client->getResponse(), true );
@@ -1673,6 +1677,17 @@ class EgoiApiV3 {
 	 * @param bool $error
 	 * @return false|string
 	 */
+	/**
+	 * Tells whether a method result is the JSON error string processErrors() returns.
+	 */
+	public static function isError( $result ) {
+		if ( ! is_string( $result ) || $result === '' || $result[0] !== '{' ) {
+			return false;
+		}
+		$decoded = json_decode( $result, true );
+		return is_array( $decoded ) && ( isset( $decoded['error'] ) || ( isset( $decoded['status'] ) && $decoded['status'] === 'error' ) );
+	}
+
 	private function processErrors( $error = false ) {
 		if ( $error == false ) {
 			return wp_json_encode( array( 'status' => 'error' ) );

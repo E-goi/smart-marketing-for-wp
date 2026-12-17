@@ -117,6 +117,10 @@ class Egoi_For_Wp_Public {
 			return false;}
 		$bar_post = get_option( Egoi_For_Wp_Admin::BAR_OPTION_NAME );
 
+		// Nothing to render or process while the bar is disabled (BB-30320).
+		if ( ! is_array( $bar_post ) || empty( $bar_post['enabled'] ) ) {
+			return false;
+		}
 
 		// add new tag to E-goi
 		if ( isset($bar_post['tag-egoi']) && $bar_post['tag-egoi'] != '' ) {
@@ -300,72 +304,90 @@ class Egoi_For_Wp_Public {
 
 		$bar = get_option( Egoi_For_Wp_Admin::BAR_OPTION_NAME );
 
-		$action = sanitize_text_field( $_POST['action'] );
-		$email  = sanitize_email( $_POST['email'] );
+		// The endpoint is public, so only answer while the bar is actually
+		// enabled and pointed at a list (BB-30320).
+		if ( ! is_array( $bar ) || empty( $bar['enabled'] ) || empty( $bar['list'] ) || empty( $this->egoiWpApiV3 ) ) {
+			exit;
+		}
+
+		// Per-IP throttle against automated use of the endpoint (BB-30320).
+		if ( $this->efwp_is_rate_limited( 'bar', 10 ) ) {
+			$this->render_bar_message( $bar, __( 'Too many requests. Please try again later.', 'egoi-for-wp' ), true );
+			exit;
+		}
+
+		$email = isset( $_POST['email'] ) && is_string( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
 
 		if ( empty( $email ) ) {
-            ?>
-			<div class="egoi-bar" id="egoi-bar" style="background:<?php echo esc_attr($bar['error_bgcolor']) ?> !important;border:none!important;"><div class="egoi-bar-error"><?php _e( 'Email can not be empty', 'egoi-for-wp' ) ?></div>
-                <span class="egoi-action-error <?php echo $bar['position'] == 'top' ?'top':'bottom' ?>" id="tab_egoi_submit_close"></span>
-            </div>
-			<?php
+			$this->render_bar_message( $bar, __( 'Email can not be empty', 'egoi-for-wp' ), true );
+			exit;
+		}
+
+		// Stop here: an invalid email must never reach the API (BB-30320).
+		if ( ! filter_var( $email, FILTER_VALIDATE_EMAIL ) ) {
+			$error = ! empty( $bar['text_invalid_email'] ) ? $bar['text_invalid_email'] : __( 'Invalid email', 'egoi-for-wp' );
+			$this->render_bar_message( $bar, $error, true );
 			exit;
 		}
 
 		$fname = explode( '@', $email );
 		$name  = $fname[0];
 
+		$tag = ! empty( $bar['tag-egoi'] ) ? intval( $bar['tag-egoi'] ) : 0;
 
-		if ( isset( $bar['tag-egoi'] ) && $bar['tag-egoi'] != '' ) {
-			$tag = $bar['tag-egoi'];
+		$success       = ! empty( $bar['text_subscribed'] ) ? $bar['text_subscribed'] : __( 'Subscribed', 'egoi-for-wp' );
+		$generic_error = ! empty( $bar['text_error'] ) ? $bar['text_error'] : __( 'Something went wrong. Please try again later.', 'egoi-for-wp' );
+
+		$get = $this->egoiWpApiV3->searchContact( $bar['list'], $email );
+
+		if ( EgoiApiV3::isError( $get ) ) {
+			$this->render_bar_message( $bar, $generic_error, true );
+			exit;
 		}
 
-		if ( $action ) {
-
-			$error = '';
-			if ( empty( $email ) ) {
-				$error = isset($bar['text_email_placeholder']) ? $bar['text_email_placeholder'] : __( 'Email can not be empty', 'egoi-for-wp' );
-			}
-
-			if ( ! filter_var( $email, FILTER_VALIDATE_EMAIL ) ) {
-				$error = isset($bar['text_email_placeholder']) ? $bar['text_email_placeholder'] : __( 'Invalid email', 'egoi-for-wp' );
-			}
-
-			$get = $this->egoiWpApiV3->searchContact($bar['list'], $email);
-
-			if ( ! empty( $get) ) {
-				$error = isset($bar['text_already_subscribed']) ? $bar['text_already_subscribed'] : __( 'Already subscribed', 'egoi-for-wp' );
-
-			} else {
-
-				$status = ! isset( $bar['double_optin'] ) || $bar['double_optin'] == 0 ? 'active' : 'unconfirmed';
-	
-				$add = $this->egoiWpApiV3->addContact($bar['list'], $email, $name, '', array(), 0, array(), $status, array(intval( $tag )));
-
-				if ( isset($add) && !isset($add['error'])) {
-					$client = new Egoi_For_Wp();
-					$client->smsnf_save_form_subscriber( 1, 'bar', $add, $bar['list'], $email );
-
-					$success = isset($bar['text_subscribed']) ? $bar['text_subscribed'] : __( 'Subscribed', 'egoi-for-wp' );
-
-					?>
-					<div class="egoi-bar" id="egoi-bar" style="background:<?php echo esc_attr($bar['success_bgcolor']); ?> !important;border:none!important;"><div class="egoi-bar-success"><?php echo esc_textarea($success); ?></div>
-						<span class="egoi-action-success" id="tab_egoi_submit_close"></span>
-					</div>
-					<?php
-				}
-			}
-
-			if ( isset($error) && !empty($error)) {
-                ?>
-				<div class="egoi-bar" id="egoi-bar" style="background:<?php echo esc_attr($bar['error_bgcolor']); ?> !important;border:none!important;"><div class="egoi-bar-error"><?php echo esc_textarea($error); ?></div>
-                    <span class="egoi-action-error <?php echo $bar['position'] == 'top' ?'top':'bottom' ?>" id="tab_egoi_submit_close"></span>
-                </div>
-				<?php
-			}
-			
+		// An existing contact gets the same answer as a new one, so the
+		// response can't be used to find out who is on the list (BB-30320).
+		if ( ! empty( $get ) ) {
+			$this->render_bar_message( $bar, $success, false );
+			exit;
 		}
+
+		$status = ! isset( $bar['double_optin'] ) || $bar['double_optin'] == 0 ? 'active' : 'unconfirmed';
+
+		// $editContact = false: an anonymous request must never overwrite or
+		// reactivate a contact that already exists (HTTP 409).
+		$add = $this->egoiWpApiV3->addContact( $bar['list'], $email, $name, '', array(), 0, array(), $status, array( $tag ), false );
+
+		if ( empty( $add ) || EgoiApiV3::isError( $add ) || ( is_array( $add ) && isset( $add['error'] ) ) ) {
+			$this->render_bar_message( $bar, $generic_error, true );
+			exit;
+		}
+
+		$client = new Egoi_For_Wp();
+		$client->smsnf_save_form_subscriber( 1, 'bar', $add, $bar['list'], $email );
+
+		$this->render_bar_message( $bar, $success, false );
 		exit;
+	}
+
+	/**
+	 * Prints the subscription bar's success or error message.
+	 */
+	private function render_bar_message( $bar, $message, $is_error ) {
+		if ( $is_error ) {
+			$position = isset( $bar['position'] ) && $bar['position'] == 'top' ? 'top' : 'bottom';
+			?>
+			<div class="egoi-bar" id="egoi-bar" style="background:<?php echo esc_attr( isset( $bar['error_bgcolor'] ) ? $bar['error_bgcolor'] : '' ); ?> !important;border:none!important;"><div class="egoi-bar-error"><?php echo esc_html( $message ); ?></div>
+				<span class="egoi-action-error <?php echo esc_attr( $position ); ?>" id="tab_egoi_submit_close"></span>
+			</div>
+			<?php
+		} else {
+			?>
+			<div class="egoi-bar" id="egoi-bar" style="background:<?php echo esc_attr( isset( $bar['success_bgcolor'] ) ? $bar['success_bgcolor'] : '' ); ?> !important;border:none!important;"><div class="egoi-bar-success"><?php echo esc_html( $message ); ?></div>
+				<span class="egoi-action-success" id="tab_egoi_submit_close"></span>
+			</div>
+			<?php
+		}
 	}
 
 	// Simple form shortcode output
